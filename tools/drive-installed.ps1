@@ -150,7 +150,9 @@ try {
 
     # And a friend's machine: the published version is there, this setup goes over it and opens the launcher.
     Get-Process prismlauncher -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-    $s = Start-Process .\AetheriaLauncher-Setup.exe -ArgumentList "/SILENT","/SP-","/NORESTART","/CLOSEAPPLICATIONS","/RELAUNCH" -Wait -PassThru
+    $s = Start-Process .\AetheriaLauncher-Setup.exe -ArgumentList "/SILENT","/SP-","/NORESTART","/CLOSEAPPLICATIONS","/RELAUNCH" -PassThru
+    # Not -Wait: that would also wait for the launcher the setup opens.
+    if (!$s.WaitForExit(180000)) { throw "The setup did not finish" }
     Start-Sleep 8; $script:p = Get-Process prismlauncher | Select-Object -First 1
     if (!$p) { throw "The launcher did not come back after its update" }
     WaitForWindow; Shot "back-after-update"
