@@ -43,7 +43,7 @@ function Client {
     [pscustomobject]@{ X = $o.X; Y = $o.Y; W = $r.R; H = $r.B }
 }
 # Negative values count from the right or bottom edge.
-function Click($x, $y) {
+function Click([int]$x, [int]$y) {
     $c = Client
     if ($x -lt 0) { $x += $c.W }; if ($y -lt 0) { $y += $c.H }
     [Win]::SetCursorPos($c.X + $x - 3, $c.Y + $y) | Out-Null; Start-Sleep -Milliseconds 120
@@ -78,21 +78,15 @@ function WaitForWindow {
     Start-Sleep 6
     [Win]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
 }
-function SayButtons {
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:p.MainWindowHandle)
-    foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-        if ($e.Current.Name) { Say "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' $($e.Current.BoundingRectangle) offscreen=$($e.Current.IsOffscreen)" }
-    }
-}
 function InstalledVersion {
-    (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -like "Aetheria*").DisplayVersion
+    @((Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -like "Aetheria*").DisplayVersion)
 }
 
 $data = "$env:APPDATA\PrismLauncher"
 try {
     OpenLauncher
     Say "Window: $(Client)"
-    Shot "first-start"; SayButtons
+    Shot "first-start"
     Click 145 25; Start-Sleep 1; Shot "modpack-page"
     Click 243 25; Start-Sleep 1; Shot "settings-page"
     Click 78 25; Start-Sleep 1
@@ -100,7 +94,6 @@ try {
     Click 140 -80; Start-Sleep 8; Shot "installing"
     $list = "$data\instances\*\aetheria-files.json"
     $until = (Get-Date).AddMinutes($InstallMinutes); $tick = 0
-    if ((Get-ChildItem "$data\instances" -Recurse -ErrorAction SilentlyContinue).Count -eq 0) { Say "The first click did nothing, trying by name"; ClickName "Install Aetheria"; Start-Sleep 8; Shot "installing" }
     while (!(Test-Path $list) -and (Get-Date) -lt $until -and !$p.HasExited) { Start-Sleep 5; $tick++; if ($tick % 6 -eq 0) { Shot "installing" } }
     if (!(Test-Path $list)) { Shot "install-failed"; throw "The modpack did not install" }
     Say "Installed: $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods"
@@ -112,8 +105,32 @@ try {
     [System.Windows.Forms.SendKeys]::SendWait("Friend_01"); Start-Sleep 1; Shot "offline-name-typed"
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Shot "ready-to-play"
     Click 140 -80
-    foreach ($i in 1..12) { Start-Sleep 10; Shot "launching"; if (Get-Process javaw, java -ErrorAction SilentlyContinue) { Say "Java is running"; break } }
+    foreach ($i in 1..12) { Start-Sleep 10; Shot "launching"; if (Get-Process javaw, java -ErrorAction SilentlyContinue) { $java = $true } }
+    if (!$java) { throw "Minecraft never started" }
+    Say "Minecraft was started"
     Get-CimInstance Win32_Process -Filter "Name like 'java%'" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(300, $_.CommandLine.Length)) }
+
+    # A modpack update: pretend to be on 1.0.3, with one mod missing, one retired mod, and one mod the player added.
+    Get-Process prismlauncher, javaw, java -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+    $root = (Get-Item $list).Directory.FullName; $mods = "$root\minecraft\mods"
+    $latest = (Get-Content $list -Raw | ConvertFrom-Json).version
+    $missing = (Get-ChildItem $mods -Filter *.jar | Select-Object -First 1).FullName; $wanted = (Get-FileHash $missing).Hash
+    Remove-Item $missing
+    Set-Content "$mods\retired.jar" "from an earlier pack"; Set-Content "$mods\my-own.jar" "added by the player"
+    New-Item -ItemType Directory -Force "$root\minecraft\saves\Keep" | Out-Null; Set-Content "$root\minecraft\saves\Keep\note.txt" "world"
+    $json = Get-Content $list -Raw | ConvertFrom-Json; $json.version = "1.0.3"
+    $json.files += [pscustomobject]@{ path = "mods/retired.jar"; sha256 = (Get-FileHash "$mods\retired.jar").Hash.ToLower() }
+    $json | ConvertTo-Json -Depth 5 | Set-Content $list
+    (Get-Content "$root\instance.cfg") -replace '^(ManagedPackVersion(ID|Name))=.*', '$1=1.0.3' | Set-Content "$root\instance.cfg"
+    OpenLauncher; Shot "modpack-update-offered"
+    ClickName "Update to *"; Shot "modpack-updating"
+    $until = (Get-Date).AddMinutes(5)
+    while (!(Select-String -Quiet "ManagedPackVersionName=$latest" "$root\instance.cfg") -and (Get-Date) -lt $until) { Start-Sleep 2 }
+    Start-Sleep 5; Shot "modpack-updated"
+    if (!(Test-Path $missing) -or (Get-FileHash $missing).Hash -ne $wanted) { throw "The missing mod did not come back" }
+    if (Test-Path "$mods\retired.jar") { throw "The retired mod is still there" }
+    if (!(Test-Path "$mods\my-own.jar") -or !(Test-Path "$root\minecraft\saves\Keep\note.txt")) { throw "The update touched the player's own files" }
+    Say "Modpack updated 1.0.3 to $latest, own files kept"
 
     # The launcher's own update, against the real release page: act like an old version, take what is published.
     Get-Process prismlauncher, javaw, java -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
@@ -126,9 +143,9 @@ try {
     ClickName "Restart and install" 120
     $p.WaitForExit(20000) | Out-Null; if (!$p.HasExited) { throw "The launcher did not make way for its setup" }
     $until = (Get-Date).AddMinutes(3)
-    while ((InstalledVersion) -eq $Version -and (Get-Date) -lt $until) { Start-Sleep 3 }
+    while (!((InstalledVersion) -ne $Version) -and (Get-Date) -lt $until) { Start-Sleep 3 }
     Say "After updating from GitHub: $(InstalledVersion)"
-    if ((InstalledVersion) -eq $Version) { throw "The downloaded setup did not install" }
+    if (!((InstalledVersion) -ne $Version)) { throw "The downloaded setup did not install" }
     Start-Sleep 10
 
     # And a friend's machine: the published version is there, this setup goes over it and opens the launcher.
@@ -138,6 +155,7 @@ try {
     if (!$p) { throw "The launcher did not come back after its update" }
     WaitForWindow; Shot "back-after-update"
     Say "After this setup on top: $(InstalledVersion), $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods still there"
+    if ("$(InstalledVersion)" -ne $Version) { throw "Expected only $Version to be installed, found $(InstalledVersion)" }
 } catch {
     Say "FAILED: $_"; Write-Host "::error::$_"; Shot "failed"; throw
 } finally {

@@ -54,6 +54,7 @@ StageView::StageView(Shell* shell, const QMap<QByteArray, QObject*>& singletons)
     }
 
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    setTitle("Aetheria Launcher");  // what a screen reader announces
     setColor(QColor(0x11, 0x0e, 0x19));
     setResizeMode(QQuickView::SizeRootObjectToView);
     connect(this, &QQuickWindow::sceneGraphError, this,

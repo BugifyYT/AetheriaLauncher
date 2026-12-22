@@ -73,6 +73,53 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [Code]
+// Versions before 1.1.0 installed themselves as a 32-bit program in "Program Files (x86)", where Windows
+// keeps a separate list. Without this, both would stay installed. Their uninstaller only removes program files.
+function OldUninstaller: String;
+var
+  Root, Value: String;
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  Root := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';
+  if RegGetSubkeyNames(HKLM32, Root, Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if (Pos('df175f92-0c55-41f0-8c0b-16c18ac42ca4', Lowercase(Names[I])) > 0) and
+         RegQueryStringValue(HKLM32, Root + '\' + Names[I], 'UninstallString', Value) then
+        Result := RemoveQuotes(Value);
+end;
+
+procedure RegisterExtraCloseApplicationsResources;
+var
+  Old: String;
+begin
+  Old := OldUninstaller;
+  if Old <> '' then
+    RegisterExtraCloseApplicationsResource(False, ExtractFilePath(Old) + '{#AppExe}');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Old: String;
+  Code, Waited: Integer;
+begin
+  if CurStep <> ssInstall then
+    exit;
+  Old := OldUninstaller;
+  if (Old = '') or not FileExists(Old) then
+    exit;
+  Log('Removing the 32-bit version: ' + Old);
+  if Exec(Old, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
+    // The uninstaller finishes from a copy of itself, and deletes the original last.
+    Waited := 0;
+    while FileExists(Old) and (Waited < 30000) do begin
+      Sleep(250);
+      Waited := Waited + 250;
+    end;
+  end;
+end;
+
 function ShouldRelaunch: Boolean;
 var
   I: Integer;
