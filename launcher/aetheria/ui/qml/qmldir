@@ -1,0 +1,32 @@
+module Aetheria.Ui
+AccountPopover 1.0 AccountPopover.qml
+Button 1.0 Button.qml
+Face 1.0 Face.qml
+Field 1.0 Field.qml
+Glyph 1.0 Glyph.qml
+HomePage 1.0 HomePage.qml
+Key 1.0 Key.qml
+Label 1.0 Label.qml
+LauncherPopover 1.0 LauncherPopover.qml
+Main 1.0 Main.qml
+Mark 1.0 Mark.qml
+MemorySlider 1.0 MemorySlider.qml
+ModpackPage 1.0 ModpackPage.qml
+Notice 1.0 Notice.qml
+Plane 1.0 Plane.qml
+Popover 1.0 Popover.qml
+QuestionSheet 1.0 QuestionSheet.qml
+Scroller 1.0 Scroller.qml
+Segments 1.0 Segments.qml
+SettingRow 1.0 SettingRow.qml
+SettingsPage 1.0 SettingsPage.qml
+Sheet 1.0 Sheet.qml
+SignInSheet 1.0 SignInSheet.qml
+Sky 1.0 Sky.qml
+Star 1.0 Star.qml
+Tap 1.0 Tap.qml
+TextAction 1.0 TextAction.qml
+singleton Theme 1.0 Theme.qml
+Toggle 1.0 Toggle.qml
+TopBar 1.0 TopBar.qml
+Wordmark 1.0 Wordmark.qml

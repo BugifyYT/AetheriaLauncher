@@ -175,10 +175,6 @@ set(MAC_UPDATE_SOURCES
 set(PRISM_UPDATE_SOURCES
     updater/PrismExternalUpdater.h
     updater/PrismExternalUpdater.cpp
-    updater/LauncherUpdateChecker.h
-    updater/LauncherUpdateChecker.cpp
-    updater/LauncherUpdateInstaller.h
-    updater/LauncherUpdateInstaller.cpp
 )
 
 # Backend for the news bar... there's usually no news.
@@ -305,8 +301,22 @@ set(MINECRAFT_SOURCES
     minecraft/VanillaInstanceCreationTask.h
     aetheria/AetheriaModpackTask.h
     aetheria/AetheriaModpackTask.cpp
-    aetheria/AetheriaHome.h
-    aetheria/AetheriaHome.cpp
+    aetheria/Accounts.h
+    aetheria/Accounts.cpp
+    aetheria/Game.h
+    aetheria/Game.cpp
+    aetheria/PlayerLibrary.h
+    aetheria/PlayerLibrary.cpp
+    aetheria/Modpack.h
+    aetheria/Modpack.cpp
+    aetheria/Prefs.h
+    aetheria/Prefs.cpp
+    aetheria/Shell.h
+    aetheria/Shell.cpp
+    aetheria/StageView.h
+    aetheria/StageView.cpp
+    aetheria/Updater.h
+    aetheria/Updater.cpp
     minecraft/VersionFile.cpp
     minecraft/VersionFile.h
     minecraft/VersionFilterData.h
@@ -861,6 +871,8 @@ SET(LAUNCHER_SOURCES
     ui/themes/CustomTheme.cpp
     ui/themes/CustomTheme.h
     ui/themes/DarkTheme.cpp
+    ui/themes/AetheriaTheme.h
+    ui/themes/AetheriaTheme.cpp
     ui/themes/DarkTheme.h
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
@@ -1093,8 +1105,6 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/ChooseOfflineNameDialog.h
     ui/dialogs/UntrustedModsDialog.cpp
     ui/dialogs/UntrustedModsDialog.h
-    ui/dialogs/LauncherUpdateDialog.h
-    ui/dialogs/LauncherUpdateDialog.cpp
 
     ui/dialogs/skins/SkinManageDialog.cpp
     ui/dialogs/skins/SkinManageDialog.h
@@ -1215,7 +1225,7 @@ qt_add_resources(LAUNCHER_RESOURCES
     resources/flat_white/flat_white.qrc
     resources/documents/documents.qrc
     resources/shaders/shaders.qrc
-    resources/aetheria/aetheria.qrc
+    aetheria/ui/aetheria_ui.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_LogoQRC}"
 )
 
@@ -1288,9 +1298,13 @@ target_link_libraries(Launcher_logic
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::NetworkAuth
     Qt${QT_VERSION_MAJOR}::OpenGL
+    Qt${QT_VERSION_MAJOR}::Quick
     ${Launcher_QT_DBUS}
     ${Launcher_QT_LIBS}
 )
+if(WIN32)
+    target_link_libraries(Launcher_logic dwmapi shell32)
+endif()
 target_link_libraries(Launcher_logic
     cmark::cmark
     LocalPeer
@@ -1507,7 +1521,7 @@ endif()
 # NOTE: it seems that this absolutely has to be here, and nowhere else.
 if(WIN32 OR (UNIX AND APPLE))
     if(WIN32)
-        set(QT_DEPLOY_TOOL_OPTIONS "--no-opengl-sw --no-quick-import --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation")
+        set(QT_DEPLOY_TOOL_OPTIONS "--no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation,qmltooling --qmldir ${CMAKE_CURRENT_SOURCE_DIR}/aetheria/ui/qml")
     endif()
 
     qt_generate_deploy_script(

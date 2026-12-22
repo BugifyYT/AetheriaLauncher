@@ -28,6 +28,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QTimer>
+#include <QtConcurrentRun>
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -37,6 +38,8 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/MinecraftLoadAndCheck.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/update/AssetUpdateTask.h"
+#include "minecraft/update/LibrariesTask.h"
 #include "settings/INISettingsObject.h"
 #include "settings/SettingsObject.h"
 #include "tasks/SequentialTask.h"
@@ -77,6 +80,17 @@ bool isOfflineNetworkError(QNetworkReply::NetworkError error)
     }
 }
 
+// How much of the bar each stage gets. A first install spends most of its time on
+// Minecraft itself; an update is nearly all modpack files.
+struct Shares {
+    double pack;
+    double game;
+};
+Shares sharesFor(bool firstInstall)
+{
+    return firstInstall ? Shares{ 0.34, 0.62 } : Shares{ 0.88, 0.08 };
+}
+
 QString formatProblems(QStringList problems, int maxItems = 20)
 {
     if (problems.size() > maxItems) {
@@ -88,6 +102,18 @@ QString formatProblems(QStringList problems, int maxItems = 20)
 }
 
 }  // namespace
+
+QUrl AetheriaModpackTask::manifestUrl()
+{
+    return QUrl(AETHERIA_MANIFEST_URL);
+}
+
+void AetheriaModpackTask::reportOverall(double fraction, const QString& text)
+{
+    // Never run backwards, whatever the individual downloads do.
+    m_overall = qMax(m_overall, qBound(0.0, fraction, 1.0));
+    emit overallProgress(m_overall, text);
+}
 
 AetheriaModpackTask::AetheriaModpackTask(const QString& stagingPath, SettingsObject* globalSettings, QWidget* parent)
     : m_parent(parent), m_globalSettings(globalSettings)
@@ -152,7 +178,11 @@ void AetheriaModpackTask::executeTask()
     // If updating an existing instance, set override so the staged instance replaces it
     if (!m_instanceIdToOverride.isEmpty()) {
         setOverride(true, m_instanceIdToOverride);
+        if (auto* existing = APPLICATION->instances()->getInstanceById(m_instanceIdToOverride)) {
+            m_existingGameRoot = existing->gameRoot();
+        }
     }
+    reportOverall(0, tr("Asking for the newest modpack"));
 
     m_manifestAttempts = 0;
     fetchManifest();
@@ -220,7 +250,7 @@ void AetheriaModpackTask::onManifestReplyFinished()
 
         QString message = tr("Failed to download the Aetheria modpack manifest: %1").arg(errorText);
         if ((netError != QNetworkReply::NoError && isOfflineNetworkError(netError)) || httpStatus == 0) {
-            message = tr("An Internet connection is required for the first installation of Aetheria.\n\n") + message;
+            message = tr("Aetheria needs an internet connection for this.\n\n") + message;
         }
         emitDownloadError(message);
         return;
@@ -248,7 +278,7 @@ void AetheriaModpackTask::onManifestReplyFinished()
     // Set original name so instance directory isn't "(1)"
     setOriginalName(AETHERIA_INSTANCE_NAME, m_manifest.version);
 
-    startDownloads();
+    inspectExistingFiles();
 }
 
 Result<AetheriaManifest> AetheriaModpackTask::parseManifest(const QByteArray& jsonData)
@@ -325,7 +355,7 @@ Result<AetheriaManifest> AetheriaModpackTask::parseManifest(const QByteArray& js
     return manifest;
 }
 
-Result<QString> AetheriaModpackTask::validateFilePath(const QString& path) const
+Result<QString> AetheriaModpackTask::validateFilePath(const QString& path)
 {
     // Reject empty paths
     if (path.isEmpty()) {
@@ -357,7 +387,7 @@ Result<QString> AetheriaModpackTask::validateFilePath(const QString& path) const
     return normalized;
 }
 
-bool AetheriaModpackTask::isExistingFileValid(const AetheriaFile& file, const QString& filePath) const
+bool AetheriaModpackTask::isExistingFileValid(const AetheriaFile& file, const QString& filePath)
 {
     const QFileInfo fileInfo(filePath);
     if (!fileInfo.exists() || !fileInfo.isFile() || fileInfo.size() <= 0) {
@@ -380,7 +410,7 @@ bool AetheriaModpackTask::isExistingFileValid(const AetheriaFile& file, const QS
     return true;
 }
 
-void AetheriaModpackTask::startDownloads()
+void AetheriaModpackTask::inspectExistingFiles()
 {
     if (m_aborted) {
         return;
@@ -395,41 +425,48 @@ void AetheriaModpackTask::startDownloads()
         }
     }
 
-    if (m_manifest.files.isEmpty()) {
-        setStatus(tr("No modpack files listed in manifest, downloading game files..."));
-        startGameFilesDownload();
+    if (m_existingGameRoot.isEmpty()) {
+        startDownloads();
         return;
     }
 
-    m_skippedFiles = 0;
-    m_totalDownloadSteps = 0;
+    // Hashing a couple of hundred megabytes takes a moment, so it happens off the UI thread.
+    reportOverall(0, tr("Comparing with what you already have"));
+    QtConcurrent::run([files = m_manifest.files, root = m_existingGameRoot] {
+        QList<bool> keep;
+        for (const auto& file : files) {
+            const auto path = validateFilePath(file.path);
+            keep.append(path && !file.hash.isEmpty() && isExistingFileValid(file, FS::PathCombine(root, path.value())));
+        }
+        return keep;
+    }).then(this, [this](const QList<bool>& keep) {
+        for (int i = 0; i < keep.size(); ++i) {
+            m_manifest.files[i].inPlace = keep[i];
+        }
+        startDownloads();
+    });
+}
+
+void AetheriaModpackTask::startDownloads()
+{
+    if (m_aborted) {
+        return;
+    }
 
     m_downloadJob = new NetJob(tr("Aetheria Modpack Download"), APPLICATION->network());
     m_downloadJob->setAskRetry(false);
 
     // Modpack paths in the manifest are relative to the Minecraft game directory (instance/minecraft).
     const QString gameRoot = FS::PathCombine(m_stagingPath, "minecraft");
-    int addedActions = 0;
-    for (auto& file : m_manifest.files) {
-        auto pathResult = validateFilePath(file.path);
-        if (!pathResult) {
-            emitDownloadError(QString("Invalid file path in the Aetheria modpack manifest: %1").arg(pathResult.error()));
-            return;
-        }
-
-        const QString filePath = FS::PathCombine(gameRoot, pathResult.value());
-
-        // Skip if the file already exists and matches the manifest size and hash.
-        if (isExistingFileValid(file, filePath)) {
-            qDebug() << "Skipping already-downloaded file:" << file.path;
-            file.downloaded = true;
-            m_skippedFiles++;
+    m_totalDownloadSteps = 0;
+    m_bytesToFetch = 0;
+    m_bytesFetched.clear();
+    for (const auto& file : m_manifest.files) {
+        if (file.inPlace) {
             continue;
         }
-
-        // Ensure parent directory exists
-        const QString parentDir = QFileInfo(filePath).absolutePath();
-        QDir().mkpath(parentDir);
+        const QString filePath = FS::PathCombine(gameRoot, validateFilePath(file.path).value());
+        QDir().mkpath(QFileInfo(filePath).absolutePath());
 
         auto dl = Net::ApiRequest::makeFile(file.url, filePath, Net::Request::Option::AutoRetry);
         if (!file.hash.isEmpty()) {
@@ -439,15 +476,13 @@ void AetheriaModpackTask::startDownloads()
             dl->addValidator(new Net::SizeValidator(file.size));
         }
         m_downloadJob->addNetAction(dl);
-        addedActions++;
+        m_bytesToFetch += file.size;
+        m_totalDownloadSteps++;
     }
 
-    m_totalDownloadSteps = m_skippedFiles + addedActions;
-    if (addedActions == 0) {
+    if (m_totalDownloadSteps == 0) {
         delete m_downloadJob;
         m_downloadJob = nullptr;
-        setProgress(m_totalDownloadSteps, m_totalDownloadSteps);
-        setStatus(tr("All modpack files are already present, downloading game files..."));
         startGameFilesDownload();
         return;
     }
@@ -458,7 +493,6 @@ void AetheriaModpackTask::startDownloads()
         }
         setProgress(m_totalDownloadSteps, m_totalDownloadSteps);
         setDetails(QString());
-        setStatus(tr("Modpack files downloaded, downloading game libraries and assets..."));
         startGameFilesDownload();
     });
     connect(m_downloadJob, &NetJob::failed, this, &AetheriaModpackTask::onPackDownloadFailed);
@@ -474,8 +508,8 @@ void AetheriaModpackTask::startDownloads()
     connect(m_downloadJob, &NetJob::progress, this, &AetheriaModpackTask::onPackDownloadProgress);
     connect(m_downloadJob, &NetJob::stepProgress, this, &AetheriaModpackTask::onPackDownloadStepProgress);
 
-    setProgress(m_skippedFiles, m_totalDownloadSteps);
-    setStatus(tr("Downloading modpack files (%1 of %2)...").arg(m_skippedFiles).arg(m_totalDownloadSteps));
+    setProgress(0, m_totalDownloadSteps);
+    setStatus(tr("Downloading modpack files (%1 of %2)...").arg(0).arg(m_totalDownloadSteps));
     m_downloadJob->start();
 }
 
@@ -485,14 +519,35 @@ void AetheriaModpackTask::onPackDownloadProgress(qint64 current, qint64 total)
     if (m_aborted || m_totalDownloadSteps <= 0) {
         return;
     }
-    const qint64 done = qMin<qint64>(m_skippedFiles + current, m_totalDownloadSteps);
+    const qint64 done = qMin<qint64>(current, m_totalDownloadSteps);
     setProgress(done, m_totalDownloadSteps);
     setStatus(tr("Downloading modpack files (%1 of %2)...").arg(done).arg(m_totalDownloadSteps));
+    if (m_bytesToFetch <= 0) {
+        const auto shares = sharesFor(m_existingGameRoot.isEmpty());
+        reportOverall(shares.pack * double(done) / m_totalDownloadSteps, tr("Downloading mods, %1 of %2").arg(done).arg(m_totalDownloadSteps));
+    }
 }
 
 void AetheriaModpackTask::onPackDownloadStepProgress(const TaskStepProgress& step)
 {
-    if (m_aborted || step.state != TaskStepState::Running) {
+    if (m_aborted) {
+        return;
+    }
+    if (m_bytesToFetch > 0 && step.current > 0) {
+        auto& bytes = m_bytesFetched[step.uid];
+        bytes = qMax(bytes, step.current);
+        qint64 sum = 0;
+        for (const qint64 value : std::as_const(m_bytesFetched)) {
+            sum += value;
+        }
+        sum = qMin(sum, m_bytesToFetch);
+        constexpr qint64 mib = 1024 * 1024;
+        const auto shares = sharesFor(m_existingGameRoot.isEmpty());
+        reportOverall(shares.pack * double(sum) / double(m_bytesToFetch),
+                      m_bytesToFetch < mib ? tr("Downloading mods")
+                                           : tr("Downloading mods, %1 of %2 MB").arg(sum / mib).arg((m_bytesToFetch + mib - 1) / mib));
+    }
+    if (step.state != TaskStepState::Running) {
         return;
     }
     QStringList lines;
@@ -539,7 +594,7 @@ void AetheriaModpackTask::onPackDownloadFailed(const QString& reason)
         message += "\n\n" + failures.join("\n");
     }
     if (offline) {
-        message = tr("An Internet connection is required for the first installation of Aetheria.\n\n") + message;
+        message = tr("Aetheria needs an internet connection for this.\n\n") + message;
     }
     emitDownloadError(message);
 }
@@ -581,11 +636,39 @@ void AetheriaModpackTask::startGameFilesDownload()
         task->addTask(step);
     }
 
-    connect(task.get(), &Task::stepProgress, this, [this, stepIndices, totalSteps](const TaskStepProgress& step) {
+    // Where each step starts and how much room it gets. Assets are thousands of
+    // small files and take by far the longest.
+    QList<double> starts;
+    QList<double> weights;
+    QStringList phrases;
+    double total = 0;
+    for (const auto& step : steps) {
+        double weight = 0.02;
+        QString phrase = tr("Preparing Minecraft %1").arg(m_manifest.mcVersion);
+        if (qobject_cast<LibrariesTask*>(step.get())) {
+            weight = 0.24;
+            phrase = tr("Downloading Minecraft %1 and Fabric").arg(m_manifest.mcVersion);
+        } else if (qobject_cast<AssetUpdateTask*>(step.get())) {
+            weight = 0.68;
+            phrase = tr("Downloading sounds and textures");
+        }
+        starts.append(total);
+        weights.append(weight);
+        phrases.append(phrase);
+        total += weight;
+    }
+
+    const auto shares = sharesFor(m_existingGameRoot.isEmpty());
+    connect(task.get(), &Task::stepProgress, this,
+            [this, stepIndices, totalSteps, starts, weights, phrases, total, shares](const TaskStepProgress& step) {
         if (m_aborted) {
             return;
         }
         const int index = stepIndices.value(step.uid, -1);
+        if (index >= 0) {
+            const double part = step.total > 0 ? qBound(0.0, double(step.current) / double(step.total), 1.0) : 0.0;
+            reportOverall(shares.pack + shares.game * (starts[index] + weights[index] * part) / total, phrases[index]);
+        }
         if (index < 0 || step.state != TaskStepState::Running) {
             return;
         }
@@ -612,6 +695,7 @@ void AetheriaModpackTask::startGameFilesDownload()
     });
     connect(task.get(), &Task::finished, this, &AetheriaModpackTask::onGameFilesFinished);
 
+    reportOverall(shares.pack, tr("Preparing Minecraft %1").arg(m_manifest.mcVersion));
     setStatus(tr("Downloading game libraries and assets..."));
     setDetails(tr("Preparing Minecraft %1 + Fabric %2").arg(m_manifest.mcVersion, m_manifest.fabricVersion));
     setProgress(0, static_cast<qint64>(totalSteps) * 1000);
@@ -635,17 +719,16 @@ void AetheriaModpackTask::onGameFilesFinished()
             reason = tr("Game file download failed");
         }
         const QString message =
-            tr("An Internet connection is required for the first installation of Aetheria so that Minecraft, Fabric and all required "
-               "libraries and assets can be downloaded.\n\nCould not download all required game files: %1")
+            tr("Aetheria needs an internet connection to download Minecraft, Fabric and their libraries and assets.\n\nCould not download all required game files: %1")
                 .arg(reason);
         emitDownloadError(message);
         return;
     }
 
-    verifyInstallationAndFinish();
+    verifyInstallation();
 }
 
-void AetheriaModpackTask::verifyInstallationAndFinish()
+void AetheriaModpackTask::verifyInstallation()
 {
     if (m_aborted) {
         return;
@@ -655,22 +738,32 @@ void AetheriaModpackTask::verifyInstallationAndFinish()
         return;
     }
 
+    // Past this point the new files are about to replace the old ones.
+    setAbortable(false);
     setStatus(tr("Verifying downloaded game files..."));
     setDetails(QString());
+    const auto shares = sharesFor(m_existingGameRoot.isEmpty());
+    reportOverall(shares.pack + shares.game, tr("Checking every file"));
 
     // Verify that every modpack file from the manifest is present and matches its hash/size.
-    const QString gameRoot = FS::PathCombine(m_stagingPath, "minecraft");
-    QStringList packProblems;
-    for (const auto& file : m_manifest.files) {
-        auto pathResult = validateFilePath(file.path);
-        if (!pathResult) {
-            packProblems.append(tr("%1 (invalid path)").arg(file.path));
-            continue;
+    QtConcurrent::run([files = m_manifest.files, staged = FS::PathCombine(m_stagingPath, "minecraft"), existing = m_existingGameRoot] {
+        QStringList problems;
+        for (const auto& file : files) {
+            const auto path = validateFilePath(file.path);
+            if (!path) {
+                problems.append(tr("%1 (invalid path)").arg(file.path));
+            } else if (!isExistingFileValid(file, FS::PathCombine(file.inPlace ? existing : staged, path.value()))) {
+                problems.append(tr("%1 (missing or invalid)").arg(file.path));
+            }
         }
-        const QString filePath = FS::PathCombine(gameRoot, pathResult.value());
-        if (!isExistingFileValid(file, filePath)) {
-            packProblems.append(tr("%1 (missing or invalid)").arg(file.path));
-        }
+        return problems;
+    }).then(this, [this](const QStringList& problems) { finishInstallation(problems); });
+}
+
+void AetheriaModpackTask::finishInstallation(const QStringList& packProblems)
+{
+    if (m_aborted) {
+        return;
     }
     if (!packProblems.isEmpty()) {
         emitDownloadError(tr("Aetheria installation is incomplete: %1 modpack file(s) are missing or invalid:\n%2\n\n"
@@ -703,6 +796,7 @@ void AetheriaModpackTask::verifyInstallationAndFinish()
     setProgress(1000, 1000);
     setDetails(QString());
     setStatus(tr("Aetheria installation complete"));
+    reportOverall(1, tr("Putting everything in place"));
     emitSucceeded();
 }
 

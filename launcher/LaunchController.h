@@ -72,7 +72,18 @@ class LaunchController : public Task {
 
     bool abort() override;
 
+    /// Stop the launch or the game without asking again. The caller has already asked.
+    bool abortNow();
+
+   signals:
+    /// A step of the launch has measurable progress. Only emitted when the main window shows it itself.
+    void stepStarted(Task* task);
+    void playingOffline();
+
    private:
+    /// The main window shows progress and problems in place instead of in dialogs.
+    bool showsInline() const;
+    void refreshAccount();
     void login();
     void launchInstance();
     void decideAccount();
@@ -86,7 +97,7 @@ class LaunchController : public Task {
 
     void onSucceeded();
     void onFailed(QString reason);
-    void onProgressRequested(Task* task) const;
+    void onProgressRequested(Task* task);
 
    private:
     LaunchMode m_wantedLaunchMode = LaunchMode::Normal;
@@ -99,5 +110,7 @@ class LaunchController : public Task {
     MinecraftAccountPtr m_accountToUse = nullptr;
     AuthSessionPtr m_session = nullptr;
     LaunchTask* m_launcher = nullptr;
+    Task::Ptr m_refreshTask;
+    bool m_accountRefreshed = false;
     MinecraftTarget::Ptr m_targetToJoin = nullptr;
 };

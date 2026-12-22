@@ -56,7 +56,6 @@
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
 #include "updater/ExternalUpdater.h"
-#include "updater/LauncherUpdateChecker.h"
 
 #include <QApplication>
 #include <QProcess>
@@ -82,22 +81,6 @@ LauncherPage::LauncherPage(QWidget* parent) : QWidget(parent), ui(new Ui::Launch
     loadSettings();
 
     ui->updateSettingsBox->setHidden(!APPLICATION->updater());
-
-    // Add launcher version display and manual check button to the Updater group box
-    auto* updaterLayout = qobject_cast<QGridLayout*>(ui->updateSettingsBox->layout());
-    if (updaterLayout) {
-        int row = updaterLayout->rowCount();
-
-        m_launcherVersionLabel = new QLabel(this);
-        m_launcherVersionLabel->setText(tr("Version: %1").arg(BuildConfig.versionString()));
-        m_launcherVersionLabel->setStyleSheet("font-size: 12px; color: #a5a5a5;");
-        updaterLayout->addWidget(m_launcherVersionLabel, row, 0, 1, 2);
-
-        m_checkLauncherUpdateBtn = new QPushButton(tr("Check for Launcher Updates"), this);
-        m_checkLauncherUpdateBtn->setToolTip(tr("Check for updates to the Aetheria Launcher itself."));
-        connect(m_checkLauncherUpdateBtn, &QPushButton::clicked, this, &LauncherPage::on_checkLauncherUpdateBtn_clicked);
-        updaterLayout->addWidget(m_checkLauncherUpdateBtn, row + 1, 0, 1, 2);
-    }
 }
 
 LauncherPage::~LauncherPage()
@@ -400,13 +383,6 @@ void LauncherPage::loadSettings()
         ui->modUpdateChannelComboBox->setCurrentIndex(2);
     } else {
         ui->modUpdateChannelComboBox->setCurrentIndex(0);
-    }
-}
-
-void LauncherPage::on_checkLauncherUpdateBtn_clicked()
-{
-    if (APPLICATION->launcherUpdateChecker()) {
-        APPLICATION->launcherUpdateChecker()->checkForUpdates();
     }
 }
 

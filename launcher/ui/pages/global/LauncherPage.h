@@ -79,10 +79,7 @@ class LauncherPage : public QWidget, public BasePage {
     void on_templateDirBrowseBtn_clicked();
     void on_skinsDirBrowseBtn_clicked();
     void on_metadataEnableBtn_clicked();
-    void on_checkLauncherUpdateBtn_clicked();
 
    private:
     Ui::LauncherPage* ui;
-    QPushButton* m_checkLauncherUpdateBtn = nullptr;
-    QLabel* m_launcherVersionLabel = nullptr;
 };

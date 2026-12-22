@@ -53,7 +53,6 @@
 #include "ui/MainWindow.h"
 #include "ui/ToolTipFilter.h"
 #include "ui/ViewLogWindow.h"
-#include "updater/LauncherUpdateChecker.h"
 
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/instanceview/AccessibleInstanceView.h"
@@ -69,13 +68,6 @@
 #include "ui/pages/global/MinecraftPage.h"
 #include "ui/pages/global/ProxyPage.h"
 
-#include "ui/setupwizard/AutoJavaWizardPage.h"
-#include "ui/setupwizard/JavaWizardPage.h"
-#include "ui/setupwizard/LanguageWizardPage.h"
-#include "ui/setupwizard/LoginWizardPage.h"
-#include "ui/setupwizard/PasteWizardPage.h"
-#include "ui/setupwizard/SetupWizard.h"
-#include "ui/setupwizard/ThemeWizardPage.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 
@@ -104,6 +96,7 @@
 #include <QStringLiteral>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QUrlQuery>
 #include <QStyleHints>
 #include <QTranslator>
 #include <QWindow>
@@ -309,7 +302,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     setOrganizationName(BuildConfig.LAUNCHER_NAME);
     setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
     setApplicationName(BuildConfig.LAUNCHER_NAME);
-    setApplicationDisplayName(QString("%1 %2").arg(BuildConfig.LAUNCHER_DISPLAYNAME, BuildConfig.printableVersionString()));
+    setApplicationDisplayName(BuildConfig.LAUNCHER_DISPLAYNAME);
     setApplicationVersion(BuildConfig.printableVersionString() + "\n" + BuildConfig.GIT_COMMIT);
     setDesktopFileName(BuildConfig.LAUNCHER_APPID);
 
@@ -897,6 +890,13 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         }
 
         m_settings->registerSetting("CloseAfterLaunch", false);
+
+        // The main window
+        m_settings->registerSetting("AetheriaThemeApplied", false);
+        m_settings->registerSetting("AetheriaSky", "clock");
+        m_settings->registerSetting("AetheriaReduceMotion", false);
+        m_settings->registerSetting("AetheriaSoftwareRendering", false);
+        m_settings->registerSetting("AetheriaWindowPlacement", "");
         m_settings->registerSetting("QuitAfterGameStop", false);
 
         m_settings->registerSetting("Env", "{}");
@@ -1231,96 +1231,41 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         installEventFilter(new ToolTipFilter);
     }
 
-    // the setup wizard applies the selected theme itself before it is shown
-    if (!createSetupWizard()) {
-        m_themeManager->applyCurrentlySelectedTheme(true);
-    }
+    prepareFirstRun();
+    m_themeManager->applyCurrentlySelectedTheme(true);
     performMainStartupAction();
 }
 
-bool Application::createSetupWizard()
+void Application::prepareFirstRun()
 {
-    bool javaRequired = [this]() {
-        if (BuildConfig.JAVA_DOWNLOADER_ENABLED && settings()->get("AutomaticJavaDownload").toBool()) {
-            return false;
+    // There is no setup wizard: every question it asked has one good answer here,
+    // and signing in happens in the main window.
+    auto* s = settings();
+    if (s->get("Language").toString().isEmpty()) {
+        s->set("Language", "en_US");
+    }
+    if (BuildConfig.JAVA_DOWNLOADER_ENABLED && !s->get("UserAskedAboutAutomaticJavaDownload").toBool()) {
+        const bool hasOwnJava = !FS::ResolveExecutable(s->get("JavaPath").toString()).isNull();
+        if (!hasOwnJava) {
+            s->set("AutomaticJavaSwitch", true);
+            s->set("AutomaticJavaDownload", true);
         }
-        bool ignoreJavaWizard = settings()->get("IgnoreJavaWizard").toBool();
-        if (ignoreJavaWizard) {
-            return false;
-        }
-        QString currentHostName = QHostInfo::localHostName();
-        QString oldHostName = settings()->get("LastHostname").toString();
-        if (currentHostName != oldHostName) {
-            settings()->set("LastHostname", currentHostName);
-            return true;
-        }
-        QString currentJavaPath = settings()->get("JavaPath").toString();
-        QString actualPath = FS::ResolveExecutable(currentJavaPath);
-        return actualPath.isNull();
-    }();
-    bool askjava = BuildConfig.JAVA_DOWNLOADER_ENABLED && !javaRequired && !settings()->get("AutomaticJavaDownload").toBool() &&
-                   !settings()->get("AutomaticJavaSwitch").toBool() && !settings()->get("UserAskedAboutAutomaticJavaDownload").toBool();
-    bool languageRequired = settings()->get("Language").toString().isEmpty();
-    bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
-    bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
-    bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
-    bool login = !m_accounts->anyAccountIsValid() && (capabilities().testAnyFlags(Application::SupportsMSA));
-    bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
-    if (wizardRequired) {
-        const bool darkMode = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-        // set default theme after going into theme wizard
-        if (!validIcons) {
-            QString defaultIconTheme;
-            if (QApplication::style()->name() == "breeze") {
-                defaultIconTheme = darkMode ? "breeze_dark" : "breeze_light";
-            } else {
-                defaultIconTheme = darkMode ? "flat_white" : "flat";
-            }
-
-            settings()->set("IconTheme", defaultIconTheme);
-        }
-        if (!validWidgets) {
-#if defined(Q_OS_LINUX)
-            const QString style = "system";
-#else
-            const QString style = darkMode ? QStringLiteral("dark") : QStringLiteral("bright");
-
-#endif
-
-            settings()->set("ApplicationTheme", style);
-        }
-
-        m_themeManager->applyCurrentlySelectedTheme(true);
-
-        SetupWizard setupWizard;
-        if (languageRequired) {
-            setupWizard.addPage(new LanguageWizardPage(&setupWizard));
-        }
-
-        if (javaRequired) {
-            setupWizard.addPage(new JavaWizardPage(&setupWizard));
-        } else if (askjava) {
-            setupWizard.addPage(new AutoJavaWizardPage(&setupWizard));
-        }
-
-        if (pasteInterventionRequired) {
-            setupWizard.addPage(new PasteWizardPage(&setupWizard));
-        }
-
-        if (themeInterventionRequired) {
-            setupWizard.addPage(new ThemeWizardPage(&setupWizard));
-        }
-
-        if (login) {
-            setupWizard.addPage(new LoginWizardPage(&setupWizard));
-        }
-        if (setupWizard.exec() != QDialog::Accepted) {
-            qWarning() << "Setup wizard was not completed; continuing with the current settings";
-        }
+        s->set("UserAskedAboutAutomaticJavaDownload", true);
+    }
+    if (s->get("PastebinURL") != "") {
+        s->reset("PastebinURL");
     }
 
-    return wizardRequired;
+    // Move everyone to the launcher's own look once; whatever they pick later stays.
+    const bool validTheme = m_themeManager->isValidApplicationTheme(s->get("ApplicationTheme").toString());
+    if (!validTheme || !s->get("AetheriaThemeApplied").toBool()) {
+        s->set("ApplicationTheme", "aetheria");
+        s->set("IconTheme", "flat_white");
+        s->set("AetheriaThemeApplied", true);
+    }
+    if (!m_themeManager->isValidIconTheme(s->get("IconTheme").toString())) {
+        s->set("IconTheme", "flat_white");
+    }
 }
 
 bool Application::updaterEnabled()
@@ -1361,7 +1306,7 @@ bool Application::event(QEvent* event)
             showMainWindow(false);
         }
         auto* ev = static_cast<QFileOpenEvent*>(event);
-        m_mainWindow->on_actionDownloadAetheria_triggered();
+        openUrl(ev->url());
     }
 
     return QApplication::event(event);
@@ -1428,9 +1373,6 @@ void Application::performMainStartupAction()
         qDebug() << "<> Updater started.";
     }
 
-    // The launcher update checker is created lazily by launcherUpdateChecker(),
-    // before MainWindow connects to it.
-
     {  // delete instances tmp dirctory
         auto instDir = m_settings->get("InstanceDir").toString();
         const QString tempRoot = FS::PathCombine(instDir, ".tmp");
@@ -1439,8 +1381,28 @@ void Application::performMainStartupAction()
 
     if (!m_urlsToImport.isEmpty()) {
         qDebug() << "<> Importing from url:" << m_urlsToImport;
-        m_mainWindow->on_actionDownloadAetheria_triggered();
+        for (const auto& url : std::as_const(m_urlsToImport)) {
+            openUrl(url);
+        }
     }
+}
+
+void Application::openUrl(const QUrl& url)
+{
+    // The browser comes back through our URL scheme at the end of a Microsoft sign-in.
+    // Everything else simply brings the window forward.
+    const bool ours = url.scheme() == BuildConfig.LAUNCHER_APP_BINARY_NAME;
+    const bool isImport = url.host().compare("import", Qt::CaseInsensitive) == 0 ||
+                          url.host().compare("install", Qt::CaseInsensitive) == 0 || url.path().startsWith("/import", Qt::CaseInsensitive);
+    if (ours && !isImport) {
+        QVariantMap reply;
+        const auto items = QUrlQuery(url).queryItems(QUrl::FullyDecoded);
+        for (const auto& [key, value] : items) {
+            reply.insert(key, value);
+        }
+        emit oauthReplyRecieved(reply);
+    }
+    showMainWindow();
 }
 
 void Application::showFatalErrorMessage(const QString& title, const QString& content)
@@ -1490,7 +1452,7 @@ void Application::messageReceived(const QByteArray& message)
         if (!m_mainWindow) {
             showMainWindow(false);
         }
-        m_mainWindow->on_actionDownloadAetheria_triggered();
+        openUrl(normalizeImportUrl(url));
     } else if (command == "launch") {
         QString id = received.args["id"];
         QString server = received.args["server"];
@@ -1590,6 +1552,7 @@ bool Application::launch(MinecraftInstance* instance,
         }
         connect(controller, &LaunchController::finished, this, &Application::controllerFinished);
         addRunningInstance();
+        emit instanceLaunching(instance, controller);
         QMetaObject::invokeMethod(controller, &Task::start, Qt::QueuedConnection);
         return true;
     } else if (instance->isRunning()) {
@@ -1616,8 +1579,13 @@ bool Application::kill(BaseInstance* instance)
 
 void Application::closeCurrentWindow()
 {
-    if (focusWindow()) {
-        focusWindow()->close();
+    // The interface is a window inside the main window; close the one around it.
+    auto* window = focusWindow();
+    while (window && window->parent()) {
+        window = window->parent();
+    }
+    if (window) {
+        window->close();
     }
 }
 
@@ -1704,8 +1672,7 @@ MainWindow* Application::showMainWindow(bool minimized)
         m_mainWindow->activateWindow();
     } else {
         m_mainWindow = new MainWindow();
-        m_mainWindow->restoreState(QByteArray::fromBase64(APPLICATION->settings()->get("MainWindowState").toString().toUtf8()));
-        m_mainWindow->restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("MainWindowGeometry").toString().toUtf8()));
+        m_mainWindow->restorePlacement();
 
         if (minimized) {
             m_mainWindow->showMinimized();
@@ -1862,14 +1829,6 @@ Meta::Index* Application::metadataIndex()
         m_metadataIndex.reset(new Meta::Index());
     }
     return m_metadataIndex.get();
-}
-
-LauncherUpdateChecker* Application::launcherUpdateChecker()
-{
-    if (!m_launcherUpdateChecker) {
-        m_launcherUpdateChecker = std::make_unique<LauncherUpdateChecker>();
-    }
-    return m_launcherUpdateChecker.get();
 }
 
 void Application::updateCapabilities()

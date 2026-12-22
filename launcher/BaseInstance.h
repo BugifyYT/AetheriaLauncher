@@ -293,6 +293,9 @@ class BaseInstance : public QObject {
 
     void runningStatusChanged(bool running);
 
+    /// The game process itself started or ended, as opposed to the whole launch.
+    void gameProcessChanged(bool running);
+
     void profilerChanged();
 
     void statusChanged(Status from, Status to);

@@ -74,6 +74,49 @@ void LaunchController::executeTask()
         return;
     }
 
+    if (showsInline()) {
+        refreshAccount();
+    } else {
+        login();
+    }
+}
+
+bool LaunchController::showsInline() const
+{
+    return m_instance && m_instance->getManagedPackType() == "aetheria" && APPLICATION->mainWindow() != nullptr;
+}
+
+void LaunchController::refreshAccount()
+{
+    // The same check decideLaunchMode() makes, but without blocking the window on it.
+    decideAccount();
+    if (m_wantedLaunchMode != LaunchMode::Demo && m_accountToUse && m_accountToUse->accountType() != AccountType::Offline &&
+        m_accountToUse->ownsMinecraft()) {
+        const auto state = m_accountToUse->accountState();
+        const bool stale = m_wantedLaunchMode == LaunchMode::Normal && (state == AccountState::Offline || m_accountToUse->shouldRefresh());
+        if (state == AccountState::Unchecked || state == AccountState::Errored || stale) {
+            m_accountToUse->refresh();
+        }
+        if (auto task = m_accountToUse->currentTask()) {
+            setStatus(tr("Checking your account"));
+            m_refreshTask = task;
+            connect(
+                task.get(), &Task::finished, this,
+                [this] {
+                    m_refreshTask.reset();
+                    if (!isRunning()) {
+                        return;
+                    }
+                    m_accountRefreshed = true;
+                    login();
+                },
+                Qt::QueuedConnection);
+            if (!task->isRunning()) {
+                task->start();
+            }
+            return;
+        }
+    }
     login();
 }
 
@@ -163,7 +206,7 @@ LaunchDecision LaunchController::decideLaunchMode()
     auto state = accountToCheck->accountState();
     const bool needsRefresh =
         m_wantedLaunchMode == LaunchMode::Normal && (state == AccountState::Offline || accountToCheck->shouldRefresh());
-    if (state == AccountState::Unchecked || state == AccountState::Errored || needsRefresh) {
+    if (!m_accountRefreshed && (state == AccountState::Unchecked || state == AccountState::Errored || needsRefresh)) {
         accountToCheck->refresh();
         state = AccountState::Working;
     }
@@ -325,6 +368,11 @@ void LaunchController::login()
         if (m_actualLaunchMode == LaunchMode::Offline && m_accountToUse->accountType() != AccountType::Offline) {
             bool ok = false;
             QString name = m_offlineName;
+            if (name.isEmpty() && showsInline() && !m_session->player_name.isEmpty()) {
+                // No connection is no reason to stop someone who is signed in.
+                name = m_session->player_name;
+                emit playingOffline();
+            }
             if (name.isEmpty()) {
                 name = askOfflineName(m_session->player_name, &ok);
                 if (!ok) {
@@ -476,18 +524,39 @@ void LaunchController::onSucceeded()
 
 void LaunchController::onFailed(QString reason)
 {
-    if (m_instance->settings()->get("ShowConsoleOnError").toBool()) {
+    if (!showsInline() && m_instance->settings()->get("ShowConsoleOnError").toBool()) {
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
     emitFailed(std::move(reason));
 }
 
-void LaunchController::onProgressRequested(Task* task) const
+void LaunchController::onProgressRequested(Task* task)
 {
+    if (showsInline()) {
+        emit stepStarted(task);
+        m_launcher->proceed();
+        return;
+    }
     ProgressDialog progDialog(m_parentWidget);
     progDialog.showSkipButton();
     m_launcher->proceed();
     progDialog.execWithTask(task);
+}
+
+bool LaunchController::abortNow()
+{
+    if (m_launcher) {
+        return m_launcher->canAbort() && m_launcher->abort();
+    }
+    if (m_refreshTask) {
+        // Let the refresh finish in the background; only the launch is over.
+        m_refreshTask->disconnect(this);
+        m_refreshTask.reset();
+    }
+    if (isRunning()) {
+        emitAborted();
+    }
+    return true;
 }
 
 bool LaunchController::abort()

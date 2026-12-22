@@ -66,7 +66,6 @@ class IconList;
 class QNetworkAccessManager;
 class JavaInstallList;
 class ExternalUpdater;
-class LauncherUpdateChecker;
 class BaseProfilerFactory;
 class BaseDetachedToolFactory;
 class TranslationsModel;
@@ -127,7 +126,6 @@ class Application : public QApplication {
 
     void triggerUpdateCheck();
 
-    LauncherUpdateChecker* launcherUpdateChecker();
 
     TranslationsModel* translations();
 
@@ -187,6 +185,7 @@ class Application : public QApplication {
 
     InstanceWindow* showInstanceWindow(MinecraftInstance* instance, const QString& page = QString());
     MainWindow* showMainWindow(bool minimized = false);
+    MainWindow* mainWindow() const { return m_mainWindow; }
     ViewLogWindow* showLogWindow();
 
     void updateIsRunning(bool running);
@@ -201,6 +200,7 @@ class Application : public QApplication {
 
    signals:
     void updateAllowedChanged(bool status);
+    void instanceLaunching(MinecraftInstance* instance, LaunchController* controller);
     void globalSettingsAboutToOpen();
     void globalSettingsApplied();
     int currentCatChanged(int index);
@@ -227,7 +227,8 @@ class Application : public QApplication {
 
    private:
     static bool handleDataMigration(const QString& currentData, const QString& oldData, const QString& name, const QString& configFile);
-    bool createSetupWizard();
+    void prepareFirstRun();
+    void openUrl(const QUrl& url);
     void performMainStartupAction();
 
     // sets the fatal error message and m_status to Failed.
@@ -246,7 +247,6 @@ class Application : public QApplication {
     std::unique_ptr<QNetworkAccessManager> m_network;
 
     std::unique_ptr<ExternalUpdater> m_updater;
-    std::unique_ptr<LauncherUpdateChecker> m_launcherUpdateChecker;
     std::unique_ptr<AccountList> m_accounts;
 
     std::unique_ptr<HttpMetaCache> m_metacache;

@@ -1,3 +1,4 @@
+# Builds the setup.exe on a clean Windows machine, then installs it on another one and plays.
 name: Windows installer
 
 on:
@@ -37,7 +38,7 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           arch: win64_msvc2022_64
-          modules: qtnetworkauth qtimageformats qtshadertools
+          modules: qtnetworkauth qtimageformats
           cache: true
 
       - name: Cache vcpkg packages
@@ -64,7 +65,43 @@ jobs:
       - name: Install tree
         run: cmake --install build
 
+      - name: Installer
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp AetheriaLauncher.iss
+          (Get-FileHash installer/AetheriaLauncher-Setup.exe).Hash
+        shell: pwsh
+
       - uses: actions/upload-artifact@v4
         with:
-          name: install-tree
-          path: install/**
+          name: AetheriaLauncher-Setup
+          path: installer/AetheriaLauncher-Setup.exe
+          compression-level: 0
+
+  # On a machine that has never seen Qt or a compiler, like a friend's PC.
+  try-it:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: AetheriaLauncher-Setup
+      - name: Install
+        shell: pwsh
+        run: |
+          $p = Start-Process .\AetheriaLauncher-Setup.exe -ArgumentList "/SILENT","/SP-","/NORESTART","/LOG=setup.log" -Wait -PassThru
+          if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" }
+          Get-ChildItem "$env:ProgramFiles\Aetheria Launcher" -Recurse -File | Select-Object @{n='MB';e={[math]::Round($_.Length/1MB,1)}}, FullName | Format-Table -AutoSize | Out-String -Width 200
+      - name: Use it
+        shell: pwsh
+        run: ./tools/drive-installed.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof
+          path: |
+            proof/**
+            setup.log
