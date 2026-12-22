@@ -4,7 +4,7 @@ name: Windows installer
 on:
   push:
     branches: ["claude/**", main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "tools/**", ".github/workflows/try.yml"]
   workflow_dispatch:
 
 permissions:

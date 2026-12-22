@@ -1,0 +1,42 @@
+# Runs tools/drive-installed.ps1 against a setup that is already built, so changing the script does not mean building again.
+name: Try a finished setup
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/**", ".github/workflows/try.yml"]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The "Windows installer" run to take the setup from
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  try-it:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: AetheriaLauncher-Setup
+          run-id: ${{ inputs.run || '51141487996' }}
+          github-token: ${{ github.token }}
+      - name: Install
+        shell: pwsh
+        run: Start-Process .\AetheriaLauncher-Setup.exe -ArgumentList "/SILENT","/SP-","/NORESTART","/LOG=setup.log" -Wait
+      - name: Use it
+        shell: pwsh
+        run: ./tools/drive-installed.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof
+          path: |
+            proof/**
+            setup.log

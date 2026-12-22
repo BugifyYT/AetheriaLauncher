@@ -14,9 +14,17 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static string Name(IntPtr h) { var s = new System.Text.StringBuilder(200); GetClassName(h, s, 200); return h + " " + s; }
+  public static string At(int x, int y) { var h = WindowFromPoint(new System.Drawing.Point(x, y)); return Name(h) + " hit " + SendMessage(h, 0x84, IntPtr.Zero, (IntPtr)((y << 16) | (x & 0xffff))); }
 }
 "@ -ReferencedAssemblies System.Drawing, System.Drawing.Primitives
 [Win]::SetProcessDPIAware() | Out-Null
+
+function Say($text) { Write-Host $text; Add-Content proof\steps.txt "$(Get-Date -Format HH:mm:ss) $text" }
 
 $script:n = 0
 function Shot($name) {
@@ -40,6 +48,7 @@ function Click($x, $y) {
     if ($x -lt 0) { $x += $c.W }; if ($y -lt 0) { $y += $c.H }
     [Win]::SetCursorPos($c.X + $x - 3, $c.Y + $y) | Out-Null; Start-Sleep -Milliseconds 120
     [Win]::SetCursorPos($c.X + $x, $c.Y + $y) | Out-Null; Start-Sleep -Milliseconds 200
+    Say "click $x,$y in $($c.W)x$($c.H) on [$([Win]::At($c.X + $x, $c.Y + $y))], front [$([Win]::Name([Win]::GetForegroundWindow()))], ours $($script:p.MainWindowHandle)"
     [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60
     [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 2500
 }
@@ -69,6 +78,12 @@ function WaitForWindow {
     Start-Sleep 6
     [Win]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
 }
+function SayButtons {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:p.MainWindowHandle)
+    foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+        if ($e.Current.Name) { Say "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' $($e.Current.BoundingRectangle) offscreen=$($e.Current.IsOffscreen)" }
+    }
+}
 function InstalledVersion {
     (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -like "Aetheria*").DisplayVersion
 }
@@ -76,18 +91,19 @@ function InstalledVersion {
 $data = "$env:APPDATA\PrismLauncher"
 try {
     OpenLauncher
-    "Window: $(Client)"
-    Shot "first-start"
+    Say "Window: $(Client)"
+    Shot "first-start"; SayButtons
     Click 145 25; Start-Sleep 1; Shot "modpack-page"
-    Click 212 25; Start-Sleep 1; Shot "settings-page"
+    Click 243 25; Start-Sleep 1; Shot "settings-page"
     Click 78 25; Start-Sleep 1
 
     Click 140 -80; Start-Sleep 8; Shot "installing"
     $list = "$data\instances\*\aetheria-files.json"
     $until = (Get-Date).AddMinutes($InstallMinutes); $tick = 0
+    if ((Get-ChildItem "$data\instances" -Recurse -ErrorAction SilentlyContinue).Count -eq 0) { Say "The first click did nothing, trying by name"; ClickName "Install Aetheria"; Start-Sleep 8; Shot "installing" }
     while (!(Test-Path $list) -and (Get-Date) -lt $until -and !$p.HasExited) { Start-Sleep 5; $tick++; if ($tick % 6 -eq 0) { Shot "installing" } }
     if (!(Test-Path $list)) { Shot "install-failed"; throw "The modpack did not install" }
-    "Installed: $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods"
+    Say "Installed: $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods"
     Start-Sleep 4; Shot "installed-asks-for-player"
 
     # The account panel opened by itself; its second entry is the offline account.
@@ -96,12 +112,12 @@ try {
     [System.Windows.Forms.SendKeys]::SendWait("Friend_01"); Start-Sleep 1; Shot "offline-name-typed"
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Shot "ready-to-play"
     Click 140 -80
-    foreach ($i in 1..12) { Start-Sleep 10; Shot "launching"; if (Get-Process javaw, java -ErrorAction SilentlyContinue) { "Java is running"; } }
+    foreach ($i in 1..12) { Start-Sleep 10; Shot "launching"; if (Get-Process javaw, java -ErrorAction SilentlyContinue) { Say "Java is running"; break } }
     Get-CimInstance Win32_Process -Filter "Name like 'java%'" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(300, $_.CommandLine.Length)) }
 
     # The launcher's own update, against the real release page: act like an old version, take what is published.
     Get-Process prismlauncher, javaw, java -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-    "Installed launcher: $(InstalledVersion)"
+    Say "Installed launcher: $(InstalledVersion)"
     $env:AETHERIA_REHEARSE_VERSION = "1.0.0"
     OpenLauncher; $env:AETHERIA_REHEARSE_VERSION = $null
     Shot "launcher-update-offered"
@@ -111,7 +127,7 @@ try {
     $p.WaitForExit(20000) | Out-Null; if (!$p.HasExited) { throw "The launcher did not make way for its setup" }
     $until = (Get-Date).AddMinutes(3)
     while ((InstalledVersion) -eq $Version -and (Get-Date) -lt $until) { Start-Sleep 3 }
-    "After updating from GitHub: $(InstalledVersion)"
+    Say "After updating from GitHub: $(InstalledVersion)"
     if ((InstalledVersion) -eq $Version) { throw "The downloaded setup did not install" }
     Start-Sleep 10
 
@@ -121,7 +137,9 @@ try {
     Start-Sleep 8; $script:p = Get-Process prismlauncher | Select-Object -First 1
     if (!$p) { throw "The launcher did not come back after its update" }
     WaitForWindow; Shot "back-after-update"
-    "After this setup on top: $(InstalledVersion), $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods still there"
+    Say "After this setup on top: $(InstalledVersion), $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods still there"
+} catch {
+    Say "FAILED: $_"; Write-Host "::error::$_"; Shot "failed"; throw
 } finally {
     Copy-Item "$data\logs" proof\logs -Recurse -ErrorAction SilentlyContinue
     Copy-Item "$data\instances\*\minecraft\logs" proof\game-logs -Recurse -ErrorAction SilentlyContinue
