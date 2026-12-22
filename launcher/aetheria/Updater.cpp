@@ -49,6 +49,11 @@ bool Updater::isNewer(const QString& candidate, const QString& current)
 
 QString Updater::version()
 {
+    // Lets a build rehearse the whole update against the real release page.
+    const QString rehearsed = qEnvironmentVariable("AETHERIA_REHEARSE_VERSION");
+    if (!rehearsed.isEmpty()) {
+        return rehearsed;
+    }
     return QString("%1.%2.%3").arg(BuildConfig.VERSION_MAJOR).arg(BuildConfig.VERSION_MINOR).arg(BuildConfig.VERSION_PATCH);
 }
 

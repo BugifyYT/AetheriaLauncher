@@ -188,7 +188,7 @@ Plane {
 
         GridView {
             id: shots
-            anchors { fill: parent; leftMargin: 12 }
+            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
             visible: page.shelf === "shots"
             clip: true
             model: Library.screenshots

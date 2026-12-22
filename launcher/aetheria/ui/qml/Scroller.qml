@@ -4,6 +4,8 @@ import QtQuick
 Flickable {
     id: f
     property real target: contentY
+    signal moved() // by the reader, not by go()
+    onMovementStarted: moved()
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     contentWidth: width
@@ -24,6 +26,7 @@ Flickable {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: (e) => {
             if (f.contentHeight <= f.height) return
+            f.moved()
             if (e.pixelDelta.y !== 0) {
                 travel.stop()
                 f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, f.contentY - e.pixelDelta.y))

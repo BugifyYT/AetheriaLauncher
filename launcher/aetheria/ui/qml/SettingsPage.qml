@@ -10,7 +10,9 @@ Plane {
     onOpenChanged: if (open) { Prefs.reload() }
 
     // Which chapter is under the reader's eye.
+    property int chosen: -1 // a clicked chapter stays marked until the reader scrolls away
     readonly property int chapter: {
+        if (chosen >= 0) return chosen
         let best = 0
         const y = scroll.contentY + (scroll.contentY >= scroll.contentHeight - scroll.height - 4 ? scroll.height : 90)
         for (let i = 0; i < chapters.length; ++i) if (body.children[i] && body.children[i].y <= y) best = i
@@ -31,7 +33,7 @@ Plane {
                 width: 110; height: 32
                 label: modelData.text
                 focusInset: 0
-                onClicked: scroll.go(body.children[index].y - 4)
+                onClicked: { scroll.go(body.children[index].y - 4); page.chosen = index }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     x: page.chapter === link.index ? 16 : 0
@@ -59,6 +61,7 @@ Plane {
 
     Scroller {
         id: scroll
+        onMoved: page.chosen = -1
         anchors { fill: parent; leftMargin: page.pad + 134; topMargin: 0 }
         contentHeight: body.height + 80
         Column {
@@ -181,10 +184,10 @@ Plane {
                                 : Updater.state === "current" ? qsTr("This is the newest version") : qsTr("The app itself, separate from the modpack")
                         }
                     }
-                    Item {
+                    Row { // only ever one of these at a time
                         id: upd
                         anchors { right: parent.right; rightMargin: 14 }
-                        y: 19; width: childrenRect.width; height: 38
+                        y: 19; height: 38
                         Button { tone: "roof"; visible: Updater.state === "available"; text: qsTr("Update launcher"); onClicked: Updater.download() }
                         Button { tone: "roof"; visible: Updater.state === "ready"; enabled: Game.phase === "idle" && Modpack.phase !== "working"; text: qsTr("Restart now"); onClicked: Updater.install() }
                         TextAction { height: 38; visible: ["idle", "current", "failed", "checking"].includes(Updater.state); enabled: Updater.state !== "checking"; text: Updater.state === "failed" ? qsTr("Try again") : qsTr("Check now"); onClicked: Updater.check(true) }
