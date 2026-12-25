@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-12 ninja-build pkg-config autoconf automake autoconf-archive libtool \
-            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev libxkbcommon-x11-0 libxkbcommon-dev libgamemode-dev libdbus-1-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev libxkbcommon-x11-0 libxkbcommon-dev gamemode-dev libdbus-1-dev \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
             libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxcb-util1 libssl3 file desktop-file-utils
           python3 -m pip install --user "cmake>=3.28,<4"
