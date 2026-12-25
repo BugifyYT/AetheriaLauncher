@@ -14,7 +14,14 @@ shot() { n=$((n + 1)); import -window root "$proof/$(printf %02d $n)-$1.png"; }
 finish() {
     cp -r "$data/logs" "$proof/logs" 2>/dev/null; cp "$data/prismlauncher.cfg" "$proof" 2>/dev/null
     mkdir -p "$proof/game-logs"; cp -r "$data"/instances/*/minecraft/logs/. "$proof/game-logs" 2>/dev/null
-    pkill -f prismlauncher; pkill java
+    close_all
+}
+# The launcher runs as ".../appimage_extracted_<id>/AppRun", so its own name is not in the command line.
+# Waits until it is gone: a second copy would only hand over to the first and close.
+close_all() {
+    pkill java; pkill -f 'appimage_extracted_[^ ]*/AppRun'
+    for _ in $(seq 30); do pgrep -f 'appimage_extracted_[^ ]*/AppRun' > /dev/null || return 0; sleep 1; done
+    pkill -9 -f 'appimage_extracted_[^ ]*/AppRun'; sleep 1
 }
 fail() { say "FAILED: $*"; echo "::error::$*"; shot failed; finish; exit 1; }
 
@@ -58,7 +65,7 @@ for i in $(seq 18); do sleep 10; [ $((i % 3)) = 1 ] && shot launching; pgrep -f 
 [ "${java:-}" = 1 ] || fail "Minecraft never started"
 sleep 30; shot playing
 say "Minecraft was started"
-pkill java; pkill -f prismlauncher; sleep 3
+close_all
 
 python3 "$here/make-test-scene.py" "$data/scenes/stone"
 sed -i '/^AetheriaScene=/d; /^\[General\]/a AetheriaScene=stone' "$data/prismlauncher.cfg"
