@@ -23,7 +23,7 @@ FocusScope {
     Shortcut { sequences: ["Ctrl+3"]; onActivated: root.go("screenshots") }
     Shortcut { sequences: ["Ctrl+4"]; onActivated: root.go("modpack") }
     Shortcut { sequences: ["Ctrl+,", "Ctrl+5"]; onActivated: root.go("settings") }
-    Shortcut { enabled: !root.covered && root.page !== "play"; sequences: ["Esc"]; onActivated: root.go("play") }
+    Shortcut { enabled: !root.covered && root.page !== "play" && !(root.page === "modpack" && modpack.query !== ""); sequences: ["Esc"]; onActivated: root.go("play") }
     Shortcut { enabled: !root.covered && root.page === "modpack"; sequences: ["Ctrl+F"]; onActivated: modpack.find() }
 
     Rectangle { anchors.fill: parent; color: Theme.window }
