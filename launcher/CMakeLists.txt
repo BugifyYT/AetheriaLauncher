@@ -1578,6 +1578,13 @@ if(WIN32 OR (UNIX AND APPLE))
         COMPONENT bundle
     )
 
+    # Ship the Visual C++ runtime next to the launcher. A clean Windows doesn't have it, and both steps above skip it.
+    if(MSVC)
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+        include(InstallRequiredSystemLibraries)
+        install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION ${BINARY_DEST_DIR} COMPONENT bundle)
+    endif()
+
     # Add qt.conf - this makes Qt stop looking for things outside the bundle
     install(
         CODE "file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${RESOURCES_DEST_DIR}/qt.conf\" \" \")"

@@ -65,6 +65,13 @@ jobs:
       - name: Install tree
         run: cmake --install build
 
+      # The test machines have these already, so only this check notices when the setup leaves them out.
+      - name: Visual C++ runtime is in the tree
+        shell: pwsh
+        run: |
+          $missing = "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | Where-Object { -not (Test-Path "install/$_") }
+          if ($missing) { throw "Missing from the install tree: $($missing -join ', ')" }
+
       - name: Installer
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp AetheriaLauncher.iss
