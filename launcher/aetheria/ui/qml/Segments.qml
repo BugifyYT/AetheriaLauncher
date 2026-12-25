@@ -1,44 +1,49 @@
 import QtQuick
 
-// A row of choices with one travelling highlight.
+// A few choices side by side, with one marker that travels between them.
 Item {
     id: s
     property var options: []      // [{ key, text }]
     property string current: ""
     signal picked(string key)
-    implicitHeight: 34
-    implicitWidth: row.width + 6
-    readonly property int index: { for (let i = 0; i < options.length; ++i) if (options[i].key === current) return i; return -1 }
-    Rectangle { anchors.fill: parent; radius: 9; color: Theme.inkRaised }
+    implicitHeight: 28
+    implicitWidth: row.width + 4
+    readonly property int index: options.findIndex(o => o.key === current)
+    Rectangle { anchors.fill: parent; radius: Theme.radius + 1; color: Theme.hover }
     Rectangle {
-        readonly property Item target: s.index >= 0 && rep.count > s.index ? rep.itemAt(s.index) : null
+        readonly property Item target: rep.count > s.index && s.index >= 0 ? rep.itemAt(s.index) : null
         visible: target !== null
-        x: target ? target.x + 3 : 0; y: 3
+        x: target ? target.x + 2 : 0; y: 2
         width: target ? target.width : 0
-        height: s.height - 6
-        radius: 7
-        color: "#3a3349"
-        Behavior on x { NumberAnimation { duration: Theme.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
-        Behavior on width { NumberAnimation { duration: Theme.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
+        height: s.height - 4
+        radius: Theme.radius - 1
+        color: Theme.controlHover
+        Behavior on x { enabled: s.visible; NumberAnimation { duration: Theme.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
+        Behavior on width { enabled: s.visible; NumberAnimation { duration: Theme.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.ease } }
     }
     Row {
         id: row
-        x: 3; height: parent.height
+        x: 2; y: 2
         Repeater {
             id: rep
             model: s.options
             Tap {
+                id: seg
                 required property var modelData
+                readonly property bool here: modelData.key === s.current
                 label: modelData.text
-                width: t.implicitWidth + 24; height: s.height
-                focusInset: 2
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: here
+                width: words.implicitWidth + 26; height: s.height - 4
+                focusRadius: Theme.radius - 1
                 onClicked: s.picked(modelData.key)
                 Label {
-                    id: t
+                    id: words
                     anchors.centerIn: parent
-                    text: parent.modelData.text
-                    font.pixelSize: 13
-                    color: parent.modelData.key === s.current ? Theme.cream : parent.hovered ? Theme.cream : Theme.creamSoft
+                    text: seg.modelData.text
+                    font.weight: Font.Medium
+                    color: seg.here || seg.hovered ? Theme.text : Theme.textSoft
+                    Behavior on color { ColorAnimation { duration: Theme.quick } }
                 }
             }
         }

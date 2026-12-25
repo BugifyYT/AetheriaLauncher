@@ -55,15 +55,11 @@
 #include "VersionPage.h"
 #include "meta/JsonFormat.h"
 #include "tasks/SequentialTask.h"
-#include "ui/dialogs/InstallLoaderDialog.h"
 #include "ui_VersionPage.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
-#include "ui/dialogs/NewComponentDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/VersionSelectDialog.h"
-
-#include "ui/GuiUtil.h"
 
 #include "DesktopServices.h"
 #include "Result.h"
@@ -277,53 +273,6 @@ void VersionPage::on_actionRemove_triggered()
     m_container->refreshContainer();
 }
 
-void VersionPage::on_actionAdd_to_Minecraft_jar_triggered()
-{
-    auto list = GuiUtil::browseForFiles("jarmod", tr("Select jar mods"), tr("Minecraft.jar mods") + " (*.zip *.jar)",
-                                        APPLICATION->settings()->get("CentralModsDir").toString(), this->parentWidget());
-    if (!list.empty()) {
-        m_profile->installJarMods(list);
-    }
-    updateButtons();
-}
-
-void VersionPage::on_actionReplace_Minecraft_jar_triggered()
-{
-    auto jarPath = GuiUtil::browseForFile("jar", tr("Select jar"), tr("Minecraft.jar replacement") + " (*.jar)",
-                                          APPLICATION->settings()->get("CentralModsDir").toString(), this->parentWidget());
-    if (!jarPath.isEmpty()) {
-        m_profile->installCustomJar(jarPath);
-    }
-    updateButtons();
-}
-
-void VersionPage::on_actionImport_Components_triggered()
-{
-    QStringList list = GuiUtil::browseForFiles("component", tr("Select components"), tr("Components") + " (*.json)",
-                                               APPLICATION->settings()->get("CentralModsDir").toString(), this->parentWidget());
-
-    if (!list.isEmpty()) {
-        if (!m_profile->installComponents(list)) {
-            QMessageBox::warning(this, tr("Failed to import components"),
-                                 tr("Some components could not be imported. Check logs for details"));
-        }
-    }
-
-    updateButtons();
-}
-
-void VersionPage::on_actionAdd_Agents_triggered()
-{
-    QStringList list = GuiUtil::browseForFiles("agent", tr("Select agents"), tr("Java agents") + " (*.jar)",
-                                               APPLICATION->settings()->get("CentralModsDir").toString(), this->parentWidget());
-
-    if (!list.isEmpty()) {
-        m_profile->installAgents(list);
-    }
-
-    updateButtons();
-}
-
 void VersionPage::on_actionMove_up_triggered()
 {
     m_profile->move(currentRow(), PackProfile::MoveUp);
@@ -422,29 +371,6 @@ void VersionPage::on_actionDownload_All_triggered()
     tDialog.execWithTask(task.get());
     updateButtons();
     m_container->refreshContainer();
-}
-
-void VersionPage::on_actionInstall_Loader_triggered()
-{
-    InstallLoaderDialog dialog(m_inst->getPackProfile(), QString(), this);
-    dialog.exec();
-    m_container->refreshContainer();
-}
-
-void VersionPage::on_actionAdd_Empty_triggered()
-{
-    NewComponentDialog compdialog(QString(), QString(), this);
-    QStringList blacklist;
-    for (int i = 0; i < m_profile->rowCount(); i++) {
-        auto comp = m_profile->getComponent(i);
-        blacklist.push_back(comp->getID());
-    }
-    compdialog.setBlacklist(blacklist);
-    if (compdialog.exec()) {
-        qDebug() << "name:" << compdialog.name();
-        qDebug() << "uid:" << compdialog.uid();
-        m_profile->installEmpty(compdialog.uid(), compdialog.name());
-    }
 }
 
 void VersionPage::on_actionLibrariesFolder_triggered()

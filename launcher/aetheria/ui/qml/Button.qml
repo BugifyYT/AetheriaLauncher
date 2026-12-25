@@ -1,33 +1,32 @@
 import QtQuick
 
-// Solid button. `tone` decides who is speaking: "lamp" (the realm),
-// "roof" (the launcher) or "plain".
+// `prominent` is for the one thing a screen wants from you. Everything else is plain.
 Tap {
     id: b
     property string text: ""
-    property string tone: "plain"
     property string icon: ""
-    property int size: 14
+    property bool prominent: false
+    property bool big: false
+    readonly property color ink: prominent ? Theme.accentInk : Theme.text
     label: text
-    focusRadius: 13
-    implicitHeight: 38
-    implicitWidth: row.width + 34
-    opacity: enabled ? 1 : 0.45
-    readonly property color face: tone === "lamp" ? Theme.lamp : tone === "roof" ? Theme.roof : Theme.inkHover
-    readonly property color ink: tone === "plain" ? Theme.cream : tone === "roof" ? "#141a3c" : Theme.lampInk
+    focusRadius: face.radius
+    implicitHeight: big ? 40 : 28
+    implicitWidth: Math.max(big ? 128 : 60, row.width + (big ? 44 : 26))
+    opacity: enabled ? 1 : 0.4
+    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
     Rectangle {
+        id: face
         anchors.fill: parent
-        radius: 9
-        color: b.hovered ? Qt.lighter(b.face, b.tone === "plain" ? 1.28 : 1.06) : b.face
-        scale: b.pressed ? 0.97 : 1
-        Behavior on color { ColorAnimation { duration: Theme.quick } }
-        Behavior on scale { NumberAnimation { duration: b.pressed ? 70 : 240; easing.type: Easing.OutBack } }
-        Row {
-            id: row
-            anchors.centerIn: parent
-            spacing: 8
-            Glyph { visible: b.icon !== ""; name: b.icon; color: b.ink; anchors.verticalCenter: parent.verticalCenter }
-            Label { text: b.text; strong: true; font.pixelSize: b.size; color: b.ink }
-        }
+        radius: b.big ? 9 : Theme.radius
+        color: b.prominent ? (b.pressed ? Theme.accentPress : b.hovered ? Theme.accentHover : Theme.accent)
+             : (b.pressed ? Theme.controlPress : b.hovered ? Theme.controlHover : Theme.control)
+        Behavior on color { ColorAnimation { duration: b.pressed ? 0 : Theme.quick } }
+    }
+    Row {
+        id: row
+        anchors.centerIn: parent
+        spacing: b.big ? 8 : 6
+        Symbol { visible: b.icon !== ""; name: b.icon; color: b.ink; width: b.big ? 16 : 14; height: width; anchors.verticalCenter: parent.verticalCenter }
+        Label { text: b.text; color: b.ink; font.weight: b.prominent ? Font.DemiBold : Font.Medium; font.pixelSize: b.big ? Theme.large : Theme.body; anchors.verticalCenter: parent.verticalCenter }
     }
 }

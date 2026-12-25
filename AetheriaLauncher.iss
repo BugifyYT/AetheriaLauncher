@@ -9,7 +9,7 @@
   #define Tree "install"
 #endif
 #ifndef AppVer
-  #define AppVer "1.1.0"
+  #define AppVer "2.0.0"
 #endif
 #define AppName "Aetheria Launcher"
 #define AppExe "prismlauncher.exe"
@@ -59,6 +59,7 @@ Type: filesandordirs; Name: "{app}\iconengines"
 Type: filesandordirs; Name: "{app}\networkinformation"
 Type: filesandordirs; Name: "{app}\tls"
 Type: filesandordirs; Name: "{app}\qml"
+Type: filesandordirs; Name: "{app}\scenes"
 
 [Files]
 Source: "{#Tree}\*"; DestDir: "{app}"; Excludes: "*.pdb,portable.txt"; Flags: ignoreversion recursesubdirs createallsubdirs

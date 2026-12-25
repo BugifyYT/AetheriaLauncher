@@ -28,7 +28,7 @@ QHash<QByteArray, QPointer<QObject>> s_singletons;
 void loadFonts()
 {
     static const bool loaded = [] {
-        for (const char* file : { "HankenGrotesk-Regular", "HankenGrotesk-Medium", "HankenGrotesk-SemiBold", "HankenGrotesk-Bold", "Jacquard24-Regular" }) {
+        for (const char* file : { "HankenGrotesk-Regular", "HankenGrotesk-Medium", "HankenGrotesk-SemiBold", "HankenGrotesk-Bold" }) {
             QFontDatabase::addApplicationFont(QString(":/aetheria/ui/fonts/%1.ttf").arg(file));
         }
         return true;
@@ -55,7 +55,7 @@ StageView::StageView(Shell* shell, const QMap<QByteArray, QObject*>& singletons)
 
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
     setTitle("Aetheria Launcher");  // what a screen reader announces
-    setColor(QColor(0x11, 0x0e, 0x19));
+    setColor(QColor(0x1c, 0x1b, 0x1f));
     setResizeMode(QQuickView::SizeRootObjectToView);
     connect(this, &QQuickWindow::sceneGraphError, this,
             [this](QQuickWindow::SceneGraphError, const QString& message) { emit graphicsFailed(message); });

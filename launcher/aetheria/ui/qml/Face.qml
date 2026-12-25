@@ -1,22 +1,19 @@
 import QtQuick
 
-// Player head, kept crisp: eight pixels are eight pixels.
+// The player's head, eight crisp pixels wide. Offline players have no skin and get their initial.
 Rectangle {
     id: f
     property url source: ""
     property string name: ""
-    color: "#4a4260"
-    Label { // offline players have no skin, so they get their initial
+    radius: 4
+    color: Theme.control
+    Label {
         anchors.centerIn: parent
         visible: f.source.toString() === ""
         text: f.name.charAt(0).toUpperCase()
-        strong: true
-        font.pixelSize: Math.round(f.height * 0.56)
+        font.weight: Font.Medium
+        font.pixelSize: Math.round(f.height * 0.5)
+        color: Theme.textSoft
     }
-    Image {
-        anchors.fill: parent
-        source: f.source
-        smooth: false
-        cache: false
-    }
+    RoundedImage { anchors.fill: parent; source: f.source; crisp: true; radius: f.radius; visible: f.source.toString() !== "" }
 }

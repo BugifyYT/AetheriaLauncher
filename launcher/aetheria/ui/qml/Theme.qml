@@ -2,38 +2,48 @@ pragma Singleton
 import QtQuick
 import Aetheria.Core
 
-// One place for colour, type and motion. The palette is sampled from the
-// painting: ink from the hillside, cream from the snow, lamp from the windows.
+// The design system. Every colour, size and duration in the interface comes from here.
 QtObject {
-    readonly property color ink: "#110e19"
-    readonly property color inkRaised: "#1b1726"
-    readonly property color inkHover: "#262133"
-    readonly property color line: "#2b2638"
+    // Surfaces, from the back to the front.
+    readonly property color window: "#1c1b1f"
+    readonly property color sidebar: "#252428"
+    readonly property color group: "#262529"
+    readonly property color raised: "#2d2c31"      // menus and sheets
+    readonly property color control: "#3a393f"
+    readonly property color controlHover: "#45444b"
+    readonly property color controlPress: "#323136"
+    readonly property color hover: "#0dffffff"
+    readonly property color selected: "#1affffff"
+    readonly property color line: "#14ffffff"
 
-    readonly property color cream: "#f7efe4"
-    readonly property color creamSoft: "#b9b0b3"
-    readonly property color creamFaint: "#877f8a"
+    readonly property color text: "#f3f1f3"
+    readonly property color textSoft: "#a9a6ad"
+    readonly property color textFaint: "#8b8890"
 
-    // The realm (the modpack) speaks in lamplight.
-    readonly property color lamp: "#ffd98c"
-    readonly property color lampHot: "#ffe6b3"
-    readonly property color lampInk: "#2a1732"
-    // The launcher itself speaks in the blue of the castle roofs.
-    readonly property color roof: "#a9bbff"
-    readonly property color roofDeep: "#2a315c"
-    readonly property color ember: "#ff9d7e"
+    // One accent, the lantern light of the castle windows. It marks the next step and nothing else.
+    readonly property color accent: "#f2bd62"
+    readonly property color accentHover: "#f7ca7c"
+    readonly property color accentPress: "#e0a94c"
+    readonly property color accentInk: "#271a04"
+    readonly property color danger: "#ff8272"
 
     readonly property string sans: "Hanken Grotesk"
-    readonly property string display: "Jacquard 24"
+    readonly property int small: 12
+    readonly property int body: 13
+    readonly property int large: 15
+    readonly property int title: 20
 
+    readonly property int barHeight: 52
+    readonly property int sidebarWidth: 208
+    readonly property int margin: 28
+    readonly property int radius: 6
+    readonly property int groupRadius: 10
+    readonly property int controlsWidth: Shell.customChrome ? 126 : 0
+
+    // Motion is short and lands softly. Nothing bounces, nothing moves on its own.
     readonly property bool still: Shell.reducedMotion
-    readonly property int quick: still ? 0 : 130
-    readonly property int base: still ? 0 : 260
-    readonly property int slow: still ? 0 : 620
-    readonly property int camera: still ? 0 : 1100
-    readonly property var glide: [0.22, 1, 0.36, 1, 1, 1]
-    readonly property var travel: [0.65, 0, 0.12, 1, 1, 1]
-
-    readonly property int barHeight: 50
-    readonly property int margin: 56
+    readonly property int quick: still ? 0 : 120
+    readonly property int base: still ? 0 : 220
+    readonly property int slow: still ? 0 : 380
+    readonly property var ease: [0.22, 0.8, 0.24, 1, 1, 1]
 }

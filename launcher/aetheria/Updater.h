@@ -38,7 +38,10 @@ class Updater : public QObject {
     /// True when `candidate` is a later version than `current`; both like "1.2.0" or "v1.2".
     static bool isNewer(const QString& candidate, const QString& current);
     /// Reads GitHub's "latest release" answer. Empty version when it is not usable.
-    static Release parseRelease(const QByteArray& json);
+    /// `suffix` is how the file for this system ends; without one there is nothing to download, only a page to open.
+    static Release parseRelease(const QByteArray& json, const QString& suffix);
+    /// "setup.exe" on Windows, ".AppImage" when running as one, otherwise empty.
+    static QString downloadSuffix();
 
     QString state() const { return m_state; }
     static QString version();
@@ -54,7 +57,7 @@ class Updater : public QObject {
    signals:
     void changed();
     void progressChanged();
-    /// The installer is running and waits for this process to end.
+    /// The new version is about to start and waits for this process to end.
     void readyToQuit();
 
    private:

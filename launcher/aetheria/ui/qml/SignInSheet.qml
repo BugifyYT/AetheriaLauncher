@@ -3,61 +3,42 @@ import Aetheria.Core
 
 Sheet {
     id: sheet
-    sheetWidth: 560
-    sheetHeight: 356
+    sheetWidth: 540
+    sheetHeight: 288
     open: Accounts.signingIn
     onDismissed: Accounts.cancelMicrosoft()
-    readonly property bool ready: Accounts.signInCode !== ""
+    readonly property bool coded: Accounts.signInCode !== ""
+    readonly property bool failed: Accounts.signInError !== ""
 
     Column {
-        x: 36; y: 34; width: 252
-        Label { text: qsTr("Sign in with Microsoft"); font.pixelSize: 22; strong: true; font.letterSpacing: -0.2 }
-        Item { width: 1; height: 12 }
-        Label {
-            width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.4; color: Theme.creamSoft
-            text: qsTr("Use the account that owns Minecraft. This window closes by itself once you are in.")
-        }
-        Item { width: 1; height: 22 }
-        Button {
-            tone: "lamp"; icon: "out"; size: 15; height: 44
-            text: qsTr("Continue in browser")
-            enabled: Accounts.browserReady
-            onClicked: Accounts.openSignInPage()
-        }
+        x: 28; y: 26; width: 260
+        Label { text: qsTr("Sign in with Microsoft"); font.pixelSize: Theme.title; strong: true }
+        Item { width: 1; height: 8 }
+        Label { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.35; color: Theme.textSoft; text: qsTr("Use the account that owns Minecraft. This closes by itself once you are signed in.") }
         Item { width: 1; height: 18 }
-        Label {
-            width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.35; font.pixelSize: 13; maximumLineCount: 5
-            color: Accounts.signInError !== "" ? Theme.ember : Theme.creamSoft
-            text: Accounts.signInError !== "" ? Accounts.signInError : Accounts.signInStatus
-        }
+        Button { prominent: true; big: true; text: qsTr("Continue in Browser"); enabled: Accounts.browserReady; onClicked: Accounts.openSignInPage() }
+        Item { width: 1; height: 12 }
+        Label { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.25; font.pixelSize: Theme.small; maximumLineCount: 4; color: sheet.failed ? Theme.danger : Theme.textSoft; text: sheet.failed ? Accounts.signInError : Accounts.signInStatus }
     }
-    TextAction { x: 36; y: sheet.sheetHeight - 58; size: 13; color: Theme.creamSoft; text: qsTr("Cancel"); onClicked: Accounts.cancelMicrosoft() }
+    Button { x: 28; y: sheet.sheetHeight - 50; text: qsTr("Cancel"); onClicked: Accounts.cancelMicrosoft() }
 
-    Item { // the phone route
-        x: 336; y: 36; width: 188
+    Item { // or on a phone
+        x: 340; y: 28; width: 172
         Rectangle {
-            id: plate
-            width: 188; height: 188; color: Theme.cream
-            Image {
-                anchors { fill: parent; margins: 14 }
-                source: sheet.ready ? Accounts.signInQr : ""
-                smooth: false; cache: false
-                opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Theme.base } }
-            }
-            Star { anchors.centerIn: parent; width: 26; height: 26; color: "#c9bfb6"; visible: !sheet.ready
-                RotationAnimation on rotation { running: sheet.open && !sheet.ready && !Theme.still; loops: Animation.Infinite; from: 0; to: 360; duration: 2600 } }
+            width: 172; height: 172; radius: 8; color: "#f3f1f3"
+            Image { anchors { fill: parent; margins: 13 } source: sheet.coded ? Accounts.signInQr : ""; smooth: false; cache: false; opacity: status === Image.Ready ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Theme.base } } }
+            Label { anchors.centerIn: parent; visible: !sheet.coded; text: qsTr("Getting a code"); font.pixelSize: Theme.small; color: "#77747b" }
         }
-        Label { y: 204; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 13; color: Theme.creamSoft; text: qsTr("Or scan with your phone") }
+        Label { y: 182; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: Theme.small; color: Theme.textSoft; text: qsTr("Or scan with your phone") }
         Tap {
-            y: 228; width: parent.width; height: 44; visible: sheet.ready
+            id: code
+            y: 202; width: parent.width; height: 32; visible: sheet.coded
             label: qsTr("Copy code %1").arg(Accounts.signInCode)
             onClicked: { Shell.copy(Accounts.signInCode); copied.restart() }
-            Label {
-                anchors.centerIn: parent
-                text: copied.running ? qsTr("Copied") : Accounts.signInCode
-                font.pixelSize: 24; strong: true; font.letterSpacing: copied.running ? 0 : 2; font.features: { "tnum": 1 }
-                color: parent.hovered ? Theme.lampHot : Theme.lamp
+            Row {
+                anchors.centerIn: parent; spacing: 7
+                Label { text: copied.running ? qsTr("Copied") : Accounts.signInCode; font.pixelSize: 17; strong: true; font.letterSpacing: copied.running ? 0 : 1.2; font.features: { "tnum": 1 } }
+                Symbol { name: copied.running ? "check" : "copy"; width: 14; height: 14; color: code.hovered ? Theme.text : Theme.textSoft; anchors.verticalCenter: parent.verticalCenter }
             }
             Timer { id: copied; interval: 1200 }
         }

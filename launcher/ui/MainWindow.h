@@ -16,6 +16,7 @@ class Game;
 class PlayerLibrary;
 class Modpack;
 class Prefs;
+class Scenes;
 class Shell;
 class StageView;
 class Updater;
@@ -56,6 +57,7 @@ class MainWindow : public QMainWindow {
     Updater* m_updater;
     PlayerLibrary* m_library;
     Prefs* m_prefs;
+    Scenes* m_scenes;
     StageView* m_stage = nullptr;
     bool m_closeAnyway = false;
     bool m_framed = false;

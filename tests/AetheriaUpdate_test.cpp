@@ -13,7 +13,7 @@ QByteArray json(QByteArray text)
 {
     return text.replace('\'', '"');
 }
-const QByteArray kRelease = json("{'tag_name':'v1.2.0','body':' Faster \\n','html_url':'https://github.com/x/y/releases/tag/v1.2.0','assets':[{'name':'source.zip','size':1,'browser_download_url':'https://github.com/x/y/source.zip'},{'name':'AetheriaLauncher-Setup.exe','size':42,'digest':'sha256:00ff','browser_download_url':'https://github.com/x/y/Setup.exe'}]}");
+const QByteArray kRelease = json("{'tag_name':'v1.2.0','body':' Faster \\n','html_url':'https://github.com/x/y/releases/tag/v1.2.0','assets':[{'name':'source.zip','size':1,'browser_download_url':'https://github.com/x/y/source.zip'},{'name':'AetheriaLauncher-x86_64.AppImage','size':43,'digest':'sha256:0a0b','browser_download_url':'https://github.com/x/y/A.AppImage'},{'name':'AetheriaLauncher-Setup.exe','size':42,'digest':'sha256:00ff','browser_download_url':'https://github.com/x/y/Setup.exe'}]}");
 const QByteArray kReleaseElsewhere = json("{'tag_name':'v1.2.0','assets':[{'name':'Setup.exe','browser_download_url':'https://example.com/Setup.exe'},{'name':'Setup.exe','browser_download_url':'http://github.com/Setup.exe'}]}");
 const QByteArray kManifest = json("{'version':'1.0.4','mcVersion':'1.21.11','fabricVersion':'0.20.1','files':[{'path':'mods/a b.jar','sha256':'00ff','size':3},{'nopath':1}]}");
 const QByteArray kIncomplete = json("{'version':'1'}");
@@ -48,20 +48,28 @@ class AetheriaUpdateTest : public QObject {
 
     void launcherRelease()
     {
-        const auto release = Updater::parseRelease(kRelease);
+        const auto release = Updater::parseRelease(kRelease, "setup.exe");
         QCOMPARE(release.version, "1.2.0");
         QCOMPARE(release.notes, "Faster");
         QCOMPARE(release.setup, QUrl("https://github.com/x/y/Setup.exe"));
         QCOMPARE(release.size, 42);
         QCOMPARE(release.sha256, QByteArray::fromHex("00ff"));
+
+        const auto appImage = Updater::parseRelease(kRelease, ".AppImage");
+        QCOMPARE(appImage.setup, QUrl("https://github.com/x/y/A.AppImage"));
+        QCOMPARE(appImage.sha256, QByteArray::fromHex("0a0b"));
+
+        // Installed by other means: the version is known, but there is nothing to swap.
+        const auto packaged = Updater::parseRelease(kRelease, {});
+        QCOMPARE(packaged.version, "1.2.0");
+        QVERIFY(!packaged.setup.isValid());
     }
 
     void launcherReleaseFromElsewhereIsIgnored()
     {
-        const auto release = Updater::parseRelease(
-            kReleaseElsewhere);
+        const auto release = Updater::parseRelease(kReleaseElsewhere, "setup.exe");
         QVERIFY(!release.setup.isValid());
-        QVERIFY(Updater::parseRelease("<html>").version.isEmpty());
+        QVERIFY(Updater::parseRelease("<html>", "setup.exe").version.isEmpty());
     }
 
     void modpackManifest()

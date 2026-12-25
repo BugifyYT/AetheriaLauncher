@@ -103,6 +103,7 @@ class Modpack : public QObject {
     QString m_checkError;
     bool m_verifying = false;
     qint64 m_downloadSize = 0;
+    int m_sizeRequest = 0;
     QVariantList m_mods;
     int m_modsRequest = 0;
 

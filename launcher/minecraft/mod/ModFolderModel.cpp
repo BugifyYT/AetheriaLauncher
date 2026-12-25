@@ -81,6 +81,26 @@ ModFolderModel::ModFolderModel(const QDir& dir, MinecraftInstance* instance, boo
     connect(this, &ModFolderModel::parseFinished, this, &ModFolderModel::onParseFinished);
 }
 
+bool ModFolderModel::installResource(QString path)
+{
+    if (instance() != nullptr) {
+        qWarning() << "Not adding" << path << "because mods only come from the modpack";
+        return false;
+    }
+    return ResourceFolderModel::installResource(std::move(path));
+}
+
+Qt::DropActions ModFolderModel::supportedDropActions() const
+{
+    return instance() != nullptr ? Qt::DropActions(Qt::IgnoreAction) : ResourceFolderModel::supportedDropActions();
+}
+
+Qt::ItemFlags ModFolderModel::flags(const QModelIndex& index) const
+{
+    const auto flags = ResourceFolderModel::flags(index);
+    return instance() != nullptr ? flags & ~Qt::ItemIsDropEnabled : flags;
+}
+
 QVariant ModFolderModel::data(const QModelIndex& index, int role) const
 {
     if (!validateIndex(index)) {

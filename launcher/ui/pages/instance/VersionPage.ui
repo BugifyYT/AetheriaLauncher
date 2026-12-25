@@ -103,13 +103,6 @@
    <addaction name="actionEdit"/>
    <addaction name="actionRevert"/>
    <addaction name="separator"/>
-   <addaction name="actionInstall_Loader"/>
-   <addaction name="actionAdd_to_Minecraft_jar"/>
-   <addaction name="actionReplace_Minecraft_jar"/>
-   <addaction name="actionAdd_Agents"/>
-   <addaction name="actionAdd_Empty"/>
-   <addaction name="actionImport_Components"/>
-   <addaction name="separator"/>
    <addaction name="actionMinecraftFolder"/>
    <addaction name="actionLibrariesFolder"/>
    <addaction name="actionReload"/>
@@ -171,43 +164,6 @@
     <string>Revert the selected component to default.</string>
    </property>
   </action>
-  <action name="actionInstall_Loader">
-   <property name="text">
-    <string>Install Loader</string>
-   </property>
-   <property name="toolTip">
-    <string>Install a mod loader.</string>
-   </property>
-  </action>
-  <action name="actionAdd_to_Minecraft_jar">
-   <property name="text">
-    <string>Add to Minecraft.jar</string>
-   </property>
-   <property name="toolTip">
-    <string>Add a mod into the Minecraft jar file.</string>
-   </property>
-  </action>
-  <action name="actionReplace_Minecraft_jar">
-   <property name="text">
-    <string>Replace Minecraft.jar</string>
-   </property>
-  </action>
-  <action name="actionAdd_Agents">
-   <property name="text">
-    <string>Add Agents</string>
-   </property>
-   <property name="toolTip">
-    <string>Add Java agents.</string>
-   </property>
-  </action>
-  <action name="actionAdd_Empty">
-   <property name="text">
-    <string>Add Empty</string>
-   </property>
-   <property name="toolTip">
-    <string>Add an empty custom component.</string>
-   </property>
-  </action>
   <action name="actionReload">
    <property name="text">
     <string>Reload</string>
@@ -238,14 +194,6 @@
    </property>
    <property name="toolTip">
     <string>Open the instance's local libraries folder.</string>
-   </property>
-  </action>
-  <action name="actionImport_Components">
-   <property name="text">
-    <string>Import Components</string>
-   </property>
-   <property name="toolTip">
-    <string>Import existing component JSON files.</string>
    </property>
   </action>
  </widget>

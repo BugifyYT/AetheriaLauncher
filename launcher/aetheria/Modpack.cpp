@@ -241,6 +241,7 @@ void Modpack::onManifest(QNetworkReply* reply, bool byHand)
 
 void Modpack::measureDownload()
 {
+    const int request = ++m_sizeRequest;
     m_downloadSize = 0;
     if (!m_manifest) {
         return;
@@ -265,9 +266,11 @@ void Modpack::measureDownload()
             }
         }
         return bytes;
-    }).then(this, [this](qint64 bytes) {
-        m_downloadSize = bytes;
-        emit changed();
+    }).then(this, [this, request](qint64 bytes) {
+        if (request == m_sizeRequest) {
+            m_downloadSize = bytes;
+            emit changed();
+        }
     });
 }
 

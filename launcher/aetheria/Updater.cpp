@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "aetheria/Updater.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,6 +11,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QVersionNumber>
+
+#include <filesystem>
 
 #include "BuildConfig.h"
 #include "DesktopServices.h"
@@ -57,7 +61,18 @@ QString Updater::version()
     return QString("%1.%2.%3").arg(BuildConfig.VERSION_MAJOR).arg(BuildConfig.VERSION_MINOR).arg(BuildConfig.VERSION_PATCH);
 }
 
-Updater::Release Updater::parseRelease(const QByteArray& json)
+QString Updater::downloadSuffix()
+{
+#if defined(Q_OS_WIN)
+    return "setup.exe";
+#elif defined(Q_OS_LINUX)
+    return qEnvironmentVariableIsEmpty("APPIMAGE") ? QString() : QString(".AppImage");
+#else
+    return {};
+#endif
+}
+
+Updater::Release Updater::parseRelease(const QByteArray& json, const QString& suffix)
 {
     const auto root = QJsonDocument::fromJson(json).object();
     Release release;
@@ -71,7 +86,7 @@ Updater::Release Updater::parseRelease(const QByteArray& json)
     for (const auto& value : assets) {
         const auto asset = value.toObject();
         const QUrl url(asset.value("browser_download_url").toString());
-        if (!asset.value("name").toString().endsWith("setup.exe", Qt::CaseInsensitive) || url.scheme() != "https" || url.host() != "github.com") {
+        if (suffix.isEmpty() || !asset.value("name").toString().endsWith(suffix, Qt::CaseInsensitive) || url.scheme() != "https" || url.host() != "github.com") {
             continue;
         }
         release.setup = url;
@@ -132,7 +147,7 @@ void Updater::check(bool byHand)
             return;
         }
         m_error.clear();
-        const auto release = parseRelease(reply->readAll());
+        const auto release = parseRelease(reply->readAll(), downloadSuffix());
         if (!isNewer(release.version, version())) {
             setState("current");
             return;
@@ -151,18 +166,21 @@ void Updater::download()
         check(true);
         return;
     }
-#ifndef Q_OS_WIN
-    // Only Windows has an installer; elsewhere the release page is the way.
-    DesktopServices::openUrl(m_release.page);
-#else
     if (!m_release.setup.isValid()) {
+        // Installed some other way, by a package manager perhaps: the release page is the way.
         DesktopServices::openUrl(m_release.page);
         return;
     }
+#ifdef Q_OS_LINUX
+    // Next to the AppImage it replaces, so that swapping them is a single rename.
+    const QDir folder(QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalPath());
+    m_file.setFileName(folder.filePath(QString(".AetheriaLauncher-%1.part").arg(parseVersion(m_release.version).toString())));
+#else
     const QDir folder(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
     m_file.setFileName(folder.filePath(QString("AetheriaLauncher-%1-Setup.exe").arg(parseVersion(m_release.version).toString())));
+#endif
     if (!m_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        fail(tr("There is no room for the download in %1").arg(QDir::toNativeSeparators(folder.path())));
+        fail(tr("The download could not be saved in %1").arg(QDir::toNativeSeparators(folder.path())));
         return;
     }
     m_hash.reset();
@@ -189,7 +207,6 @@ void Updater::download()
     connect(reply, &QNetworkReply::finished, this, [this, reply] { onDownloaded(reply); });
     setState("downloading");
     emit progressChanged();
-#endif
 }
 
 void Updater::onDownloaded(QNetworkReply* reply)
@@ -217,10 +234,30 @@ void Updater::install()
     if (m_state != "ready") {
         return;
     }
+#ifdef Q_OS_LINUX
+    const QString program = QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalFilePath();
+    if (!m_file.setPermissions(QFileInfo(program).permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser)) {
+        fail(tr("The new version could not be made executable"));
+        return;
+    }
+    std::error_code error;
+    std::filesystem::rename(m_file.fileName().toStdString(), program.toStdString(), error);
+    if (error) {
+        fail(tr("The new version could not take the place of the old one: %1").arg(QString::fromStdString(error.message())));
+        return;
+    }
+    // Only one launcher runs at a time, so the new one starts once this one is gone.
+    const QString wait = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec \"$0\"";
+    if (!QProcess::startDetached("/bin/sh", { "-c", wait, program, QString::number(QCoreApplication::applicationPid()) })) {
+        fail(tr("The update is in place. Close the launcher and open it again."));
+        return;
+    }
+#else
     // Quiet, and /RELAUNCH tells our installer to open the launcher again afterwards.
     if (!QProcess::startDetached(m_file.fileName(), { "/SILENT", "/SP-", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH" })) {
         fail(tr("Windows did not start the installer"));
         return;
     }
+#endif
     emit readyToQuit();
 }

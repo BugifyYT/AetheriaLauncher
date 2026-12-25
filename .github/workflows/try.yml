@@ -2,13 +2,11 @@
 name: Try a finished setup
 
 on:
-  push:
-    branches: ["claude/**"]
-    paths: ["tools/**", ".github/workflows/try.yml"]
   workflow_dispatch:
     inputs:
       run:
         description: The "Windows installer" run to take the setup from
+        required: true
 
 permissions:
   contents: read
@@ -25,7 +23,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: AetheriaLauncher-Setup
-          run-id: ${{ inputs.run || '51150503185' }}
+          run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - name: Install
         shell: pwsh

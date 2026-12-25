@@ -1,35 +1,37 @@
 import QtQuick
+import Aetheria.Core
 
-// Shared press / hover / keyboard behaviour for everything clickable.
+// Hover, press, keyboard and screen reader behaviour shared by everything that can be clicked.
 FocusScope {
     id: t
     property bool hovered: hover.hovered && enabled
     property bool pressed: tap.pressed && enabled
-    property alias cursor: hover.cursorShape
     property string label: ""
-    property real focusRadius: 8
-    property real focusInset: -4
+    property real focusRadius: Theme.radius
+    property bool ringInside: false
     signal clicked()
+    signal doubleClicked()
     activeFocusOnTab: enabled && visible
     Accessible.role: Accessible.Button
     Accessible.name: label
+    Accessible.focusable: true
     Accessible.onPressAction: t.clicked()
     Keys.onReturnPressed: t.clicked()
     Keys.onEnterPressed: t.clicked()
     Keys.onSpacePressed: t.clicked()
-    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    HoverHandler { id: hover }
     TapHandler {
         id: tap
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: t.clicked()
+        onDoubleTapped: t.doubleClicked()
     }
-    Rectangle {
+    Rectangle { // focus ring, only while the keyboard is in use
         z: 10
-        anchors.fill: parent
-        anchors.margins: t.focusInset
-        radius: t.focusRadius
+        anchors { fill: parent; margins: t.ringInside ? 0 : -3 }
+        radius: t.focusRadius + (t.ringInside ? 0 : 3)
         color: "transparent"
-        border { width: 2; color: Theme.lamp }
+        border { width: 3; color: Qt.alpha(Theme.accent, 0.6) }
         visible: t.activeFocus && Shell.keyboardNavigation
     }
 }

@@ -143,7 +143,8 @@ void ManagedPackPage::retranslate()
 
 bool ManagedPackPage::shouldDisplay() const
 {
-    return m_inst->isManagedPack();
+    // Aetheria is installed and updated from the launcher itself, never from another address.
+    return m_inst->isManagedPack() && m_inst->getManagedPackType() != "aetheria";
 }
 
 bool ManagedPackPage::runUpdateTask(InstanceTask* task)

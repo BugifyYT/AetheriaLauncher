@@ -894,6 +894,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // The main window
         m_settings->registerSetting("AetheriaThemeApplied", false);
         m_settings->registerSetting("AetheriaSky", "clock");
+        m_settings->registerSetting("AetheriaScene", "auto");
         m_settings->registerSetting("AetheriaReduceMotion", false);
         m_settings->registerSetting("AetheriaSoftwareRendering", false);
         m_settings->registerSetting("AetheriaWindowPlacement", "");

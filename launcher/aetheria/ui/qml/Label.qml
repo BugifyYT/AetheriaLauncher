@@ -2,12 +2,11 @@ import QtQuick
 
 Text {
     property bool strong: false
-    color: Theme.cream
+    color: Theme.text
     font.family: Theme.sans
-    font.pixelSize: 14
-    font.weight: strong ? Font.DemiBold : Font.Medium
+    font.pixelSize: Theme.body
+    font.weight: strong ? Font.DemiBold : Font.Normal
     font.hintingPreference: Font.PreferNoHinting
-    lineHeight: 1.0
     textFormat: Text.PlainText
     elide: Text.ElideRight
 }

@@ -10,40 +10,51 @@
         <file>fonts/HankenGrotesk-Medium.ttf</file>
         <file>fonts/HankenGrotesk-Regular.ttf</file>
         <file>fonts/HankenGrotesk-SemiBold.ttf</file>
-        <file>fonts/Jacquard24-Regular.ttf</file>
-        <file>shaders/sky.frag.qsb</file>
-        <file>shaders/wordmark.frag.qsb</file>
-        <file>qml/AccountPopover.qml</file>
+        <file>qml/AccountMenu.qml</file>
         <file>qml/Button.qml</file>
+        <file>qml/Empty.qml</file>
         <file>qml/Face.qml</file>
         <file>qml/Field.qml</file>
-        <file>qml/Glyph.qml</file>
+        <file>qml/FormRow.qml</file>
+        <file>qml/Glide.qml</file>
+        <file>qml/Group.qml</file>
         <file>qml/HomePage.qml</file>
-        <file>qml/Key.qml</file>
+        <file>qml/IconButton.qml</file>
         <file>qml/Label.qml</file>
-        <file>qml/LauncherPopover.qml</file>
+        <file>qml/LauncherMenu.qml</file>
+        <file>qml/Link.qml</file>
         <file>qml/Main.qml</file>
         <file>qml/Mark.qml</file>
-        <file>qml/MemorySlider.qml</file>
+        <file>qml/Menu.qml</file>
+        <file>qml/Meter.qml</file>
         <file>qml/ModpackPage.qml</file>
-        <file>qml/Notice.qml</file>
-        <file>qml/Plane.qml</file>
-        <file>qml/Popover.qml</file>
+        <file>qml/Page.qml</file>
+        <file>qml/PaintedScene.qml</file>
         <file>qml/QuestionSheet.qml</file>
-        <file>qml/Scroller.qml</file>
+        <file>qml/Ring.qml</file>
+        <file>qml/RoundedImage.qml</file>
+        <file>qml/ScreenshotsPage.qml</file>
         <file>qml/Segments.qml</file>
-        <file>qml/SettingRow.qml</file>
         <file>qml/SettingsPage.qml</file>
         <file>qml/Sheet.qml</file>
+        <file>qml/Sidebar.qml</file>
         <file>qml/SignInSheet.qml</file>
-        <file>qml/Sky.qml</file>
-        <file>qml/Star.qml</file>
+        <file>qml/Slider.qml</file>
+        <file>qml/Stage.qml</file>
+        <file>qml/Symbol.qml</file>
         <file>qml/Tap.qml</file>
-        <file>qml/TextAction.qml</file>
         <file>qml/Theme.qml</file>
+        <file>qml/Toast.qml</file>
         <file>qml/Toggle.qml</file>
-        <file>qml/TopBar.qml</file>
+        <file>qml/Viewer.qml</file>
+        <file>qml/WindowControls.qml</file>
         <file>qml/Wordmark.qml</file>
+        <file>qml/WorldIcon.qml</file>
+        <file>qml/WorldsPage.qml</file>
         <file>qml/qmldir</file>
+        <file>qml/scene3d/ModelScene.qml</file>
+        <file>shaders/rounded.frag.qsb</file>
+        <file>shaders/sky.frag.qsb</file>
+        <file>shaders/wordmark.frag.qsb</file>
     </qresource>
 </RCC>

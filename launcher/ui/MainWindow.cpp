@@ -25,6 +25,7 @@
 #include "aetheria/PlayerLibrary.h"
 #include "aetheria/Modpack.h"
 #include "aetheria/Prefs.h"
+#include "aetheria/Scenes.h"
 #include "aetheria/Shell.h"
 #include "aetheria/StageView.h"
 #include "aetheria/Updater.h"
@@ -45,7 +46,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     setMinimumSize(940, 600);
     // Shown for the blink before the first frame.
     QPalette ink = palette();
-    ink.setColor(QPalette::Window, QColor(0x11, 0x0e, 0x19));
+    ink.setColor(QPalette::Window, QColor(0x1c, 0x1b, 0x1f));
     setPalette(ink);
 
     m_shell = new Shell(this);
@@ -55,6 +56,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     m_updater = new Updater(this);
     m_library = new PlayerLibrary(m_modpack, this);
     m_prefs = new Prefs(m_modpack, this);
+    m_scenes = new Scenes(this);
 
     connect(m_prefs, &Prefs::reduceMotionChanged, m_shell, &Shell::updateReducedMotion);
     connect(m_game, &Game::changed, this, [this, was = QString()]() mutable {
@@ -102,6 +104,9 @@ void MainWindow::createStage()
 {
     if (m_softwareRendering) {
         qputenv("QSG_RHI_PREFER_SOFTWARE_RENDERER", "1");
+#ifdef Q_OS_LINUX
+        qputenv("LIBGL_ALWAYS_SOFTWARE", "1");
+#endif
     }
     m_stage = new StageView(m_shell, { { "Shell", m_shell },
                                        { "Modpack", m_modpack },
@@ -109,7 +114,14 @@ void MainWindow::createStage()
                                        { "Accounts", m_accounts },
                                        { "Updater", m_updater },
                                        { "Library", m_library },
-                                       { "Prefs", m_prefs } });
+                                       { "Prefs", m_prefs },
+                                       { "Scenes", m_scenes } });
+#ifdef Q_OS_LINUX
+    if (m_softwareRendering) {
+        // Read once, while the first frame is set up. Minecraft must not inherit it.
+        connect(m_stage, &QQuickWindow::sceneGraphInitialized, this, [] { qunsetenv("LIBGL_ALWAYS_SOFTWARE"); }, Qt::QueuedConnection);
+    }
+#endif
     connect(m_stage, &StageView::graphicsFailed, this, [this](const QString& message) {
         qWarning() << "Graphics:" << message;
         if (m_softwareRendering) {
@@ -140,7 +152,7 @@ void MainWindow::showEvent(QShowEvent* event)
         const auto hwnd = reinterpret_cast<HWND>(winId());
         const BOOL dark = TRUE;
         DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-        const COLORREF border = RGB(0x2b, 0x24, 0x3d);
+        const COLORREF border = RGB(0x3a, 0x39, 0x3f);
         DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof(border));
         // Ask for WM_NCCALCSIZE again, now that we answer it.
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);

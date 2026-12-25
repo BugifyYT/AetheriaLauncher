@@ -1,6 +1,6 @@
 # Uses the installed launcher the way a new player would, on a real Windows desktop:
 # install the modpack, add an offline account, press Play. Leaves screenshots and logs in .\proof.
-param([string]$Exe = "$env:ProgramFiles\Aetheria Launcher\prismlauncher.exe", [string]$Version = "1.1.0", [int]$InstallMinutes = 15)
+param([string]$Exe = "$env:ProgramFiles\Aetheria Launcher\prismlauncher.exe", [string]$Version = "2.0.0", [int]$InstallMinutes = 15)
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force proof | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -55,12 +55,12 @@ function Click([int]$x, [int]$y) {
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 # Finds a button the way a screen reader does, and clicks it.
-function ClickName($name, $seconds = 20) {
+function ClickName($name, $seconds = 20, $type = "*") {
     $until = (Get-Date).AddSeconds($seconds)
     do {
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:p.MainWindowHandle)
         foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-            if ($e.Current.Name -like $name -and $e.Current.IsEnabled -and !$e.Current.IsOffscreen) {
+            if ($e.Current.Name -like $name -and $e.Current.ControlType.ProgrammaticName -like "*$type" -and $e.Current.IsEnabled -and !$e.Current.IsOffscreen) {
                 $r = $e.Current.BoundingRectangle; $c = Client
                 Click ([int]($r.X + $r.Width / 2 - $c.X)) ([int]($r.Y + $r.Height / 2 - $c.Y)); return
             }
@@ -87,11 +87,12 @@ try {
     OpenLauncher
     Say "Window: $(Client)"
     Shot "first-start"
-    Click 145 25; Start-Sleep 1; Shot "modpack-page"
-    Click 243 25; Start-Sleep 1; Shot "settings-page"
-    Click 78 25; Start-Sleep 1
+    ClickName "Modpack"; Shot "modpack-page"
+    ClickName "Settings"; Shot "settings-page"
+    foreach ($tab in "Java", "Appearance", "Launcher") { ClickName $tab; Shot "settings-$tab" }
+    ClickName "Play"
 
-    Click 140 -80; Start-Sleep 8; Shot "installing"
+    ClickName "Install"; Start-Sleep 6; Shot "installing"
     $list = "$data\instances\*\aetheria-files.json"
     $until = (Get-Date).AddMinutes($InstallMinutes); $tick = 0
     while (!(Test-Path $list) -and (Get-Date) -lt $until -and !$p.HasExited) { Start-Sleep 5; $tick++; if ($tick % 6 -eq 0) { Shot "installing" } }
@@ -99,12 +100,11 @@ try {
     Say "Installed: $((Get-ChildItem "$data\instances\*\minecraft\mods\*.jar").Count) mods"
     Start-Sleep 4; Shot "installed-asks-for-player"
 
-    # The account panel opened by itself; its second entry is the offline account.
-    $c = Client
-    Click ($c.W - 330) 132; Shot "offline-name"
+    # The account menu opened by itself.
+    ClickName "Add Offline Account"; Shot "offline-name"
     [System.Windows.Forms.SendKeys]::SendWait("Friend_01"); Start-Sleep 1; Shot "offline-name-typed"
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Shot "ready-to-play"
-    Click 140 -80
+    ClickName "Play" 20 "Button"
     foreach ($i in 1..12) { Start-Sleep 10; Shot "launching"; if (Get-Process javaw, java -ErrorAction SilentlyContinue) { $java = $true } }
     if (!$java) { throw "Minecraft never started" }
     Say "Minecraft was started"
@@ -132,13 +132,21 @@ try {
     if (!(Test-Path "$mods\my-own.jar") -or !(Test-Path "$root\minecraft\saves\Keep\note.txt")) { throw "The update touched the player's own files" }
     Say "Modpack updated 1.0.3 to $latest, own files kept"
 
+    # A scene made in Blender, or something like it, behind the Play button.
+    Get-Process prismlauncher, javaw, java -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+    python "$PSScriptRoot\make-test-scene.py" "$data\scenes\stone"
+    Add-Content "$data\prismlauncher.cfg" "AetheriaScene=stone"
+    OpenLauncher; Start-Sleep 3; Shot "scene-3d"
+    foreach ($page in "Worlds", "Screenshots", "Modpack") { ClickName $page; Shot "page-$page" }
+    if (Select-String -Quiet "Scene model|not available in this build" "$data\logs\*.log") { throw "The 3D scene did not load" }
+
     # The launcher's own update, against the real release page: act like an old version, take what is published.
     Get-Process prismlauncher, javaw, java -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
     Say "Installed launcher: $(InstalledVersion)"
     $env:AETHERIA_REHEARSE_VERSION = "1.0.0"
     OpenLauncher; $env:AETHERIA_REHEARSE_VERSION = $null
     Shot "launcher-update-offered"
-    ClickName "Launcher * available"; Shot "launcher-update-panel"
+    ClickName "Launcher *"; Shot "launcher-update-panel"
     ClickName "Update launcher"; Start-Sleep 1; Shot "launcher-update-downloading"
     ClickName "Restart and install" 120
     $p.WaitForExit(20000) | Out-Null; if (!$p.HasExited) { throw "The launcher did not make way for its setup" }

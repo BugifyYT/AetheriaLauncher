@@ -12,10 +12,8 @@ layout(std140, binding = 0) uniform buf {
     float dawn;
     float day;
     float dim;       // 0 none .. 1 black
-    float aspect;    // item width / height
     vec2 origin;     // top-left of the visible crop, in painting uv
     vec2 span;       // size of the visible crop, in painting uv
-    vec2 pointer;    // -1..1
 };
 layout(binding = 1) uniform sampler2D art;
 layout(binding = 2) uniform sampler2D sceneMap;
@@ -37,12 +35,6 @@ void main()
 {
     vec2 uv = origin + qt_TexCoord0 * span;
 
-    // Parallax: near things travel further than the sky.
-    vec2 shift = pointer * vec2(0.0062, 0.0070);
-    float depth = texture(sceneMap, uv).r;
-    depth = texture(sceneMap, uv - shift * depth).r;
-    uv -= shift * depth;
-
     vec3 map = texture(sceneMap, uv).rgb;
     vec3 air = texture(airMap, uv).rgb;
 
@@ -53,7 +45,7 @@ void main()
     // Waterfalls: streaks quantised to the painting's own pixel grid.
     vec2 cell = floor(uv * ART / vec2(3.0, 5.0));
     float streak = noise(vec2(cell.x * 1.7, cell.y * 0.35 - time * 5.5));
-    c += map.g * (streak - 0.42) * 0.34;
+    c += map.g * (streak - 0.45) * 0.16;
 
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     vec3 chroma = c - l;
@@ -90,24 +82,8 @@ void main()
         lit = mix(asleep, lit, awake);
     }
 
-    // A few drifting embers, square like everything else here.
-    vec2 q = vec2(qt_TexCoord0.x * aspect, qt_TexCoord0.y);
-    for (int i = 0; i < 9; ++i) {
-        float s = float(i) + 1.0;
-        vec2 p = vec2(fract(hash(vec2(s, 1.0)) + time * 0.0045 * (0.4 + hash(vec2(s, 2.0)))) * aspect,
-                      0.58 + 0.40 * hash(vec2(s, 3.0)) + 0.025 * sin(time * 0.32 + s * 2.1));
-        p.x += 0.02 * sin(time * 0.21 + s);
-        p += pointer * 0.006;
-        vec2 e = abs(q - p);
-        float r = 0.0018 + 0.0012 * hash(vec2(s, 4.0));
-        float pulse = smoothstep(0.15, 0.9, 0.5 + 0.5 * sin(time * (0.35 + 0.4 * hash(vec2(s, 5.0))) + s * 1.7));
-        float box = 1.0 - smoothstep(r, r + 0.0008, max(e.x, e.y));
-        float halo = exp(-dot(e, e) * 9000.0) * 0.32;
-        lit += vec3(1.0, 0.80, 0.42) * (box + halo) * pulse * life;
-    }
-
-    // A lid of shade so the bar stays readable over any sky.
-    lit *= mix(0.62, 1.0, smoothstep(0.0, 0.13, qt_TexCoord0.y));
+    // A lid of shade so the window buttons stay readable over any sky.
+    lit *= mix(0.72, 1.0, smoothstep(0.0, 0.16, qt_TexCoord0.y));
     lit *= 1.0 - dim;
     fragColor = vec4(clamp(lit, 0.0, 1.0), 1.0) * qt_Opacity;
 }

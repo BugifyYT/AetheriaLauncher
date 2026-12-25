@@ -1,0 +1,124 @@
+# Builds the AppImage on the oldest system it should run on, then plays with it on that one and on a newer one.
+name: Linux AppImage
+
+on:
+  push:
+    branches: ["claude/**", main]
+    paths-ignore: ["**.md", "tools/drive-installed.ps1", ".github/workflows/windows.yml", ".github/workflows/try.yml", "AetheriaLauncher.iss"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.10.2
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-12 ninja-build pkg-config autoconf automake autoconf-archive libtool \
+            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev libxkbcommon-x11-0 libxkbcommon-dev libgamemode-dev libdbus-1-dev \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxcb-util1 libssl3 file desktop-file-utils
+          python3 -m pip install --user "cmake>=3.28,<4"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: linux_gcc_64
+          modules: qtnetworkauth qtimageformats qtquick3d qtquicktimeline qtshadertools
+          cache: true
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg_cache
+          key: vcpkg-linux-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'cmake/vcpkg-ports/**') }}
+
+      - name: Configure
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: |
+          mkdir -p vcpkg_cache
+          export VCPKG_BINARY_SOURCES="clear;files,$GITHUB_WORKSPACE/vcpkg_cache,readwrite"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DLauncher_ENABLE_JAVA_DOWNLOADER=ON -DLauncher_BUILD_PLATFORM=AppImage -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure -j 4 -E "^example64|example$"
+
+      - name: AppImage
+        run: |
+          DESTDIR="$PWD/AppDir" cmake --install build
+          desktop-file-validate AppDir/usr/share/applications/*.desktop
+          mkdir pack; cd pack
+          for tool in linuxdeploy/linuxdeploy linuxdeploy/linuxdeploy-plugin-qt; do
+            curl -fsSLO "https://github.com/$tool/releases/download/continuous/$(basename $tool)-x86_64.AppImage"
+          done
+          chmod +x ./*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE="$(command -v qmake)" QML_SOURCES_PATHS="$GITHUB_WORKSPACE/launcher/aetheria/ui/qml"
+          export LD_LIBRARY_PATH="$(qmake -query QT_INSTALL_LIBS)" LDAI_OUTPUT=AetheriaLauncher-x86_64.AppImage
+          ssl=/usr/lib/x86_64-linux-gnu
+          ./linuxdeploy-x86_64.AppImage --appdir ../AppDir --plugin qt --library $ssl/libssl.so.3 --library $ssl/libcrypto.so.3 --output appimage
+          mv AetheriaLauncher-x86_64.AppImage ..
+          sha256sum ../AetheriaLauncher-x86_64.AppImage; ls -la ../AetheriaLauncher-x86_64.AppImage
+          (cd ../AppDir && du -a usr/lib usr/qml usr/plugins | sort -rn | head -40)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AetheriaLauncher-AppImage
+          path: AetheriaLauncher-x86_64.AppImage
+          compression-level: 0
+
+  # On machines that have never seen Qt or a compiler, like a friend's PC.
+  try-it:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: AetheriaLauncher-AppImage
+      - name: A desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool imagemagick x11-utils libgl1-mesa-dri libgl1 libegl1 libopengl0
+      - name: Use it
+        run: xvfb-run -a -s "-screen 0 1440x900x24" bash tools/drive-appimage.sh ./AetheriaLauncher-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.os }}
+          path: proof/**

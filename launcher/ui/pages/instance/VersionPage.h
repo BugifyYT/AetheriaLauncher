@@ -66,16 +66,10 @@ class VersionPage : public QMainWindow, public BasePage {
 
    private slots:
     void on_actionChange_version_triggered();
-    void on_actionInstall_Loader_triggered();
-    void on_actionAdd_Empty_triggered();
     void on_actionReload_triggered();
     void on_actionRemove_triggered();
     void on_actionMove_up_triggered();
     void on_actionMove_down_triggered();
-    void on_actionAdd_to_Minecraft_jar_triggered();
-    void on_actionReplace_Minecraft_jar_triggered();
-    void on_actionImport_Components_triggered();
-    void on_actionAdd_Agents_triggered();
     void on_actionRevert_triggered();
     void on_actionEdit_triggered();
     void on_actionCustomize_triggered();

@@ -90,6 +90,11 @@ class ModFolderModel : public ResourceFolderModel {
 
     bool isValid();
 
+    /// Mods of an instance belong to the modpack, so nothing can be dropped or copied into its folder from here.
+    bool installResource(QString path) override;
+    Qt::DropActions supportedDropActions() const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
+
     bool setResourceEnabled(const QModelIndexList& indexes, EnableAction action) override;
     bool deleteResources(const QModelIndexList& indexes) override;
 

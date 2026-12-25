@@ -311,6 +311,8 @@ set(MINECRAFT_SOURCES
     aetheria/Modpack.cpp
     aetheria/Prefs.h
     aetheria/Prefs.cpp
+    aetheria/Scenes.h
+    aetheria/Scenes.cpp
     aetheria/Shell.h
     aetheria/Shell.cpp
     aetheria/StageView.h
@@ -1304,6 +1306,15 @@ target_link_libraries(Launcher_logic
 )
 if(WIN32)
     target_link_libraries(Launcher_logic dwmapi shell32)
+endif()
+if(Launcher_ENABLE_SCENE_3D)
+    target_compile_definitions(Launcher_logic PRIVATE LAUNCHER_SCENE_3D)
+endif()
+# Scenes that ship with the launcher, see docs/SCENES.md
+if(WIN32)
+    install(DIRECTORY aetheria/scenes/ DESTINATION scenes PATTERN "*.md" EXCLUDE)
+else()
+    install(DIRECTORY aetheria/scenes/ DESTINATION ${JARS_DEST_DIR}/scenes PATTERN "*.md" EXCLUDE)
 endif()
 target_link_libraries(Launcher_logic
     cmark::cmark

@@ -4,7 +4,7 @@ name: Windows installer
 on:
   push:
     branches: ["claude/**", main]
-    paths-ignore: ["**.md", "tools/**", ".github/workflows/try.yml"]
+    paths-ignore: ["**.md", "tools/drive-appimage.sh", ".github/workflows/linux.yml", ".github/workflows/try.yml"]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           arch: win64_msvc2022_64
-          modules: qtnetworkauth qtimageformats
+          modules: qtnetworkauth qtimageformats qtquick3d qtquicktimeline qtshadertools
           cache: true
 
       - name: Cache vcpkg packages

@@ -200,7 +200,9 @@ bool ExternalResourcesPage::listFilter(QKeyEvent* keyEvent)
             removeItem();
             return true;
         case Qt::Key_Plus:
-            addItem();
+            if (m_ui->actionAddItem->isEnabled()) {
+                addItem();
+            }
             return true;
         default:
             break;
