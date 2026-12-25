@@ -88,7 +88,11 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE="$(command -v qmake)" QML_SOURCES_PATHS="$GITHUB_WORKSPACE/launcher/aetheria/ui/qml"
           export LD_LIBRARY_PATH="$(qmake -query QT_INSTALL_LIBS)" LDAI_OUTPUT=AetheriaLauncher-x86_64.AppImage
           ssl=/usr/lib/x86_64-linux-gnu
-          ./linuxdeploy-x86_64.AppImage --appdir ../AppDir --plugin qt --library $ssl/libssl.so.3 --library $ssl/libcrypto.so.3 --output appimage
+          # Qt Quick 3D loads .glb files through this plugin, which the Qt deploy tool leaves out.
+          mkdir -p ../AppDir/usr/plugins
+          cp -r "$(qmake -query QT_INSTALL_PLUGINS)/assetimporters" ../AppDir/usr/plugins/
+          ./linuxdeploy-x86_64.AppImage --appdir ../AppDir --plugin qt --library $ssl/libssl.so.3 --library $ssl/libcrypto.so.3 \
+            --deploy-deps-only ../AppDir/usr/plugins/assetimporters --output appimage
           mv AetheriaLauncher-x86_64.AppImage ..
           sha256sum ../AetheriaLauncher-x86_64.AppImage; ls -la ../AetheriaLauncher-x86_64.AppImage
           (cd ../AppDir && du -a usr/lib usr/qml usr/plugins | sort -rn | head -40)
