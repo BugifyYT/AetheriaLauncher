@@ -143,6 +143,10 @@ try {
     # The launcher's own update, against the real release page: act like an old version, take what is published.
     Get-Process prismlauncher, javaw, java -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
     Say "Installed launcher: $(InstalledVersion)"
+    # The published release can carry this same version, so mark the installed one as old: a setup that runs rewrites it.
+    Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" |
+        Where-Object { $_.GetValue("DisplayName") -like "Aetheria*" } |
+        ForEach-Object { Set-ItemProperty $_.PSPath DisplayVersion "1.0.0" }
     $env:AETHERIA_REHEARSE_VERSION = "1.0.0"
     OpenLauncher; $env:AETHERIA_REHEARSE_VERSION = $null
     Shot "launcher-update-offered"
@@ -151,9 +155,9 @@ try {
     ClickName "Restart and install" 120
     $p.WaitForExit(20000) | Out-Null; if (!$p.HasExited) { throw "The launcher did not make way for its setup" }
     $until = (Get-Date).AddMinutes(3)
-    while (!((InstalledVersion) -ne $Version) -and (Get-Date) -lt $until) { Start-Sleep 3 }
+    while ("$(InstalledVersion)" -in "", "1.0.0" -and (Get-Date) -lt $until) { Start-Sleep 3 }
     Say "After updating from GitHub: $(InstalledVersion)"
-    if (!((InstalledVersion) -ne $Version)) { throw "The downloaded setup did not install" }
+    if ("$(InstalledVersion)" -in "", "1.0.0") { throw "The downloaded setup did not install" }
     Start-Sleep 10
 
     # And a friend's machine: the published version is there, this setup goes over it and opens the launcher.
